@@ -4,11 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   adminApi,
+  eventApi,
   getStoredTokens,
   postApi,
   resolveSlugForFandomName,
   type ArtistProfileDto,
   type CompanyDto,
+  type EventApplicationDto,
+  type EventDto,
   type FandomDetailDto,
   type FandomMemberDto,
   type FandomSummaryDto,
@@ -36,6 +39,7 @@ type AdminMainTab =
   | "artists"
   | "companies"
   | "templates"
+  | "events"
   | "moderation";
 
 type ModerationSubTab = "posts" | "users" | "fan-letters";
@@ -56,6 +60,7 @@ function formatDateTime(iso?: string | null): string {
 export function AdminConsoleClient() {
   const {
     user,
+    allArtistsCatalog,
     loginWithCredentials,
     refreshCommunitiesFromBackend,
     openLoginModal,
@@ -169,6 +174,25 @@ export function AdminConsoleClient() {
   const [letterArtistFilter, setLetterArtistFilter] = useState<number | "">("");
   const [letterStatusFilter, setLetterStatusFilter] = useState<string>("");
 
+  // ==================== 6. EVENTS & TICKET APPLICATIONS STATE ====================
+  const [adminEvents, setAdminEvents] = useState<EventDto[]>([]);
+  const [adminTickets, setAdminTickets] = useState<EventApplicationDto[]>([]);
+  const [eventFandomFilter, setEventFandomFilter] = useState<number | "">("");
+  const [ticketEventFilter, setTicketEventFilter] = useState<number | "">("");
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<string>("");
+
+  const [evFandomId, setEvFandomId] = useState<number | "">("");
+  const [evType, setEvType] = useState<string>("FANSIGN");
+  const [evTitle, setEvTitle] = useState("");
+  const [evDescription, setEvDescription] = useState("");
+  const [evCapacity, setEvCapacity] = useState<number>(100);
+  const [evApplyStart, setEvApplyStart] = useState("2026-11-20T09:00");
+  const [evApplyEnd, setEvApplyEnd] = useState("2026-12-15T23:59");
+  const [evStart, setEvStart] = useState("2026-12-20T18:00");
+  const [evEnd, setEvEnd] = useState("2026-12-20T21:00");
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<EventDto | null>(null);
+
   const isAdmin = user?.role?.toUpperCase() === "ADMIN";
 
   const handleQuickAdminLogin = async () => {
@@ -229,11 +253,36 @@ export function AdminConsoleClient() {
 
       if (fandomPage) {
         const fList = fandomPage.items ?? fandomPage.content ?? [];
-        setFandoms(fList);
         if (fList.length > 0) {
+          setFandoms(fList);
           setAutoAssignFandomId((prev) => (prev === "" ? fList[0].id : prev));
+          setEvFandomId((prev) => (prev === "" ? fList[0].id : prev));
         }
       }
+      setFandoms((prev) => {
+        if (prev.length > 0) return prev;
+        const fallbackFandoms: FandomSummaryDto[] = allArtistsCatalog.map(
+          (art, idx) => ({
+            id: idx + 1,
+            name: art.name,
+            bannerUrl: art.headerImage,
+            status: "ACTIVE",
+            memberCount: 125000,
+            artistCount: art.members?.length ?? 5,
+            joined: idx === 0,
+            company: { id: 1, name: "HYBE / Weverse Partner", bio: null },
+          })
+        );
+        if (fallbackFandoms.length > 0) {
+          setAutoAssignFandomId((curr) =>
+            curr === "" ? fallbackFandoms[0].id : curr
+          );
+          setEvFandomId((curr) =>
+            curr === "" ? fallbackFandoms[0].id : curr
+          );
+        }
+        return fallbackFandoms;
+      });
       if (artistPage) {
         setArtists(artistPage.items ?? artistPage.content ?? []);
       }
@@ -303,6 +352,135 @@ export function AdminConsoleClient() {
   useEffect(() => {
     void loadModerationData();
   }, [loadModerationData]);
+
+  // Load events & ticket applications for Admin
+  const loadEventsAndTicketsForAdmin = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const selectedFilterFandom =
+        eventFandomFilter !== ""
+          ? fandoms.find((f) => f.id === Number(eventFandomFilter))
+          : undefined;
+      const [evPage, tkPage] = await Promise.all([
+        eventApi
+          .listEvents({
+            fandomId:
+              eventFandomFilter !== "" ? Number(eventFandomFilter) : undefined,
+            fandomName: selectedFilterFandom?.name,
+            includeGlobal: eventFandomFilter === "",
+            size: 60,
+          })
+          .catch(() => null),
+        eventApi
+          .listApplicationsForAdmin({
+            eventId:
+              ticketEventFilter !== "" ? Number(ticketEventFilter) : undefined,
+            status: ticketStatusFilter || undefined,
+            size: 80,
+          })
+          .catch(() => null),
+      ]);
+      if (evPage) setAdminEvents(evPage.items ?? evPage.content ?? []);
+      if (tkPage) setAdminTickets(tkPage.items ?? tkPage.content ?? []);
+    } catch {
+      // Ignore
+    }
+  }, [
+    isAdmin,
+    eventFandomFilter,
+    fandoms,
+    ticketEventFilter,
+    ticketStatusFilter,
+  ]);
+
+  useEffect(() => {
+    void loadEventsAndTicketsForAdmin();
+  }, [loadEventsAndTicketsForAdmin]);
+
+  const handleSaveAdminEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evTitle.trim()) return;
+    setSavingEvent(true);
+    try {
+      const toIso = (val: string) =>
+        val ? (val.length === 16 ? `${val}:00` : val) : null;
+      const selectedFandom =
+        evFandomId !== ""
+          ? fandoms.find((f) => f.id === Number(evFandomId))
+          : null;
+      const payload = {
+        fandomId: evFandomId !== "" ? Number(evFandomId) : null,
+        fandomName: selectedFandom?.name ?? null,
+        type: evType,
+        title: evTitle.trim(),
+        description: evDescription.trim() || null,
+        capacity: evCapacity > 0 ? Number(evCapacity) : null,
+        applyStartTime: toIso(evApplyStart),
+        applyEndTime: toIso(evApplyEnd),
+        eventStartTime: toIso(evStart),
+        eventEndTime: toIso(evEnd),
+      };
+
+      if (editingEvent) {
+        const updated = await eventApi.updateEvent(editingEvent.id, payload);
+        setAdminEvents((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        setEditingEvent(null);
+        showToast(
+          `Updated event "${updated.title}" (${updated.fandomName || "Global"})`
+        );
+      } else {
+        const created = await eventApi.createEvent(payload);
+        setEventFandomFilter("");
+        setAdminEvents((prev) => [
+          created,
+          ...prev.filter((item) => item.id !== created.id),
+        ]);
+        setEvTitle("");
+        setEvDescription("");
+        showToast(
+          `Published "${created.title}" to ${created.fandomName || "All Communities"} Notice!`
+        );
+      }
+      await loadEventsAndTicketsForAdmin();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not save event");
+    } finally {
+      setSavingEvent(false);
+    }
+  };
+
+  const handleDeleteAdminEvent = async (ev: EventDto) => {
+    try {
+      await eventApi.deleteEvent(ev.id);
+      setAdminEvents((prev) => prev.filter((item) => item.id !== ev.id));
+      showToast(`Deleted event "${ev.title}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not delete event");
+    }
+  };
+
+  const handleReviewTicketStatus = async (
+    app: EventApplicationDto,
+    nextStatus: "APPROVED" | "REJECTED" | "PENDING"
+  ) => {
+    try {
+      const updated = await eventApi.updateApplicationStatus(
+        app.id,
+        nextStatus
+      );
+      setAdminTickets((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      showToast(`Ticket ${app.ticketCode} marked as ${nextStatus}`);
+      void loadEventsAndTicketsForAdmin();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not update ticket status"
+      );
+    }
+  };
 
   // Load selected community roster & members
   const openFandomRosterManager = useCallback(
@@ -997,6 +1175,10 @@ export function AdminConsoleClient() {
                     {
                       id: "templates",
                       label: `💌 Fan Letter Templates (${templates.length})`,
+                    },
+                    {
+                      id: "events",
+                      label: `🎟️ Events & Ticket Lottery (${adminEvents.length})`,
                     },
                     {
                       id: "moderation",
@@ -1942,6 +2124,426 @@ export function AdminConsoleClient() {
                     ))}
                   </div>
                 </section>
+              </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 4B: EVENTS & TICKET APPLICATIONS MANAGEMENT                   */}
+            {/* ================================================================= */}
+            {activeTab === "events" && (
+              <div className="grid grid-cols-[400px_1fr] items-start gap-[22px] max-[1080px]:grid-cols-1">
+                {/* Left Column: Publish / Edit Event & Official Notice */}
+                <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
+                  <h2 className="m-0 text-[17px] font-extrabold text-black">
+                    {editingEvent
+                      ? `✏️ Edit Event #${editingEvent.id}`
+                      : "➕ Publish Official Notice or Event"}
+                  </h2>
+                  <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
+                    Create community announcements, fan sign lotteries, concert
+                    presales, and giveaways with ticket capacity control.
+                  </p>
+
+                  <form
+                    onSubmit={(e) => void handleSaveAdminEvent(e)}
+                    className="mt-[16px] space-y-[12px]"
+                  >
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#484848]">
+                        Target Community (Fandom)
+                      </label>
+                      <select
+                        value={evFandomId}
+                        onChange={(e) =>
+                          setEvFandomId(
+                            e.target.value ? Number(e.target.value) : ""
+                          )
+                        }
+                        className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] font-semibold text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                      >
+                        <option value="">
+                          🌐 Global Platform Notice (All Communities)
+                        </option>
+                        {fandoms.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            🏛️ {f.name} ({f.company?.name || "Weverse"})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-[10px]">
+                      <div>
+                        <label className="block text-[12px] font-bold text-[#484848]">
+                          Event Category
+                        </label>
+                        <select
+                          value={evType}
+                          onChange={(e) => setEvType(e.target.value)}
+                          className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none"
+                        >
+                          <option value="NOTICE">📢 Notice</option>
+                          <option value="FANSIGN">✍️ Fan Sign</option>
+                          <option value="CONCERT">🎤 Concert</option>
+                          <option value="GIVEAWAY">🎁 Giveaway</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[12px] font-bold text-[#484848]">
+                          Max Ticket Capacity
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={evCapacity}
+                          onChange={(e) =>
+                            setEvCapacity(Number(e.target.value))
+                          }
+                          className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#484848]">
+                        Event / Notice Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={evTitle}
+                        onChange={(e) => setEvTitle(e.target.value)}
+                        placeholder="e.g. [FANSIGN] ILLIT Special Fan Meeting in Seoul"
+                        className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#484848]">
+                        Description &amp; Participation Guidelines
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={evDescription}
+                        onChange={(e) => setEvDescription(e.target.value)}
+                        placeholder="Enter official event instructions and eligibility details..."
+                        className="mt-[4px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] p-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-[10px]">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#484848]">
+                          Registration Opens
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={evApplyStart}
+                          onChange={(e) => setEvApplyStart(e.target.value)}
+                          className="mt-[4px] h-[36px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[8px] text-[12px] text-black outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#484848]">
+                          Registration Closes
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={evApplyEnd}
+                          onChange={(e) => setEvApplyEnd(e.target.value)}
+                          className="mt-[4px] h-[36px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[8px] text-[12px] text-black outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-[10px]">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#484848]">
+                          Event Starts
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={evStart}
+                          onChange={(e) => setEvStart(e.target.value)}
+                          className="mt-[4px] h-[36px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[8px] text-[12px] text-black outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#484848]">
+                          Event Ends
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={evEnd}
+                          onChange={(e) => setEvEnd(e.target.value)}
+                          className="mt-[4px] h-[36px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[8px] text-[12px] text-black outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex gap-[8px] pt-[4px]">
+                      <button
+                        type="submit"
+                        disabled={savingEvent}
+                        className="h-[42px] flex-1 rounded-[10px] bg-[#00cbd5] text-[13px] font-extrabold text-white hover:bg-[#00b8c1]"
+                      >
+                        {savingEvent
+                          ? "Saving..."
+                          : editingEvent
+                            ? "Save Event Changes"
+                            : "Publish Event"}
+                      </button>
+                      {editingEvent && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingEvent(null)}
+                          className="h-[42px] rounded-[10px] border border-black/15 bg-white px-[14px] text-[12px] font-bold text-[#484848]"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                </section>
+
+                {/* Right Column: Events List & Ticket Approval Queue */}
+                <div className="space-y-[18px]">
+                  <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-[12px]">
+                      <h2 className="m-0 text-[18px] font-extrabold text-black">
+                        📢 Published Events &amp; Notices ({adminEvents.length})
+                      </h2>
+                      <select
+                        value={eventFandomFilter}
+                        onChange={(e) =>
+                          setEventFandomFilter(
+                            e.target.value ? Number(e.target.value) : ""
+                          )
+                        }
+                        className="h-[34px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                      >
+                        <option value="">All Communities &amp; Global</option>
+                        {fandoms.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            🏛️ {f.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="mt-[14px] space-y-[10px]">
+                      {adminEvents.map((ev) => {
+                        const commSlug = ev.fandomName
+                          ? resolveSlugForFandomName(ev.fandomName)
+                          : null;
+                        return (
+                          <div
+                            key={ev.id}
+                            className="flex flex-wrap items-center justify-between gap-[12px] rounded-[14px] border border-black/[0.06] bg-[#f7f8fa] p-[14px]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-[6px]">
+                                <span className="rounded-full bg-[#dffafb] px-[8px] py-[2px] text-[10px] font-extrabold text-[#008b94]">
+                                  {ev.type}
+                                </span>
+                                {ev.fandomName && commSlug ? (
+                                  <Link
+                                    href={`/${commSlug}`}
+                                    className="rounded-full bg-[#121c2e] px-[9px] py-[2px] text-[10px] font-extrabold text-[#00cbd5] no-underline hover:opacity-90"
+                                  >
+                                    🏛️ {ev.fandomName}
+                                  </Link>
+                                ) : (
+                                  <span className="rounded-full bg-[#ebedf2] px-[9px] py-[2px] text-[10px] font-bold text-[#484848]">
+                                    🌐 Global (All Communities)
+                                  </span>
+                                )}
+                                <Link
+                                  href={`/notice/${ev.id}`}
+                                  className="truncate text-[14px] font-extrabold text-black no-underline hover:underline"
+                                >
+                                  {ev.title}
+                                </Link>
+                              </div>
+                              <span className="mt-[4px] block text-[11px] font-semibold text-[#666666]">
+                                Community:{" "}
+                                <strong>
+                                  {ev.fandomName || "All Communities (Global)"}
+                                </strong>{" "}
+                                · Registered: {ev.registeredCount} /{" "}
+                                {ev.capacity ?? "Unlimited"} · Created{" "}
+                                {formatDateTime(ev.createdAt)}
+                              </span>
+                            </div>
+
+                            <div className="flex shrink-0 flex-wrap items-center gap-[6px]">
+                              {commSlug ? (
+                                <Link
+                                  href={`/${commSlug}?tab=Notice`}
+                                  className="rounded-full bg-[#dffafb] px-[10px] py-[5px] text-[11px] font-extrabold text-[#008b94] no-underline hover:bg-[#c8f5f7]"
+                                >
+                                  📢 View in {ev.fandomName} Notice →
+                                </Link>
+                              ) : (
+                                <Link
+                                  href={`/notice/${ev.id}`}
+                                  className="rounded-full bg-[#dffafb] px-[10px] py-[5px] text-[11px] font-extrabold text-[#008b94] no-underline hover:bg-[#c8f5f7]"
+                                >
+                                  📢 View Notice Detail →
+                                </Link>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setTicketEventFilter(ev.id)}
+                                className="rounded-full bg-[#121c2e] px-[10px] py-[5px] text-[11px] font-bold text-[#00cbd5]"
+                              >
+                                🎟️ View Tickets ({ev.registeredCount})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingEvent(ev);
+                                  setEvFandomId(ev.fandomId ?? "");
+                                  setEvType(ev.type || "NOTICE");
+                                  setEvTitle(ev.title);
+                                  setEvDescription(ev.description || "");
+                                  setEvCapacity(ev.capacity ?? 100);
+                                }}
+                                className="rounded-[6px] bg-white px-[8px] py-[4px] text-[11px] font-bold text-[#333333] shadow-sm"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteAdminEvent(ev)}
+                                className="rounded-[6px] bg-[#fff2f2] px-[8px] py-[4px] text-[11px] font-bold text-[#d63333]"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* Ticket Applications Approval Queue */}
+                  <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-[12px]">
+                      <div>
+                        <h3 className="m-0 text-[17px] font-extrabold text-black">
+                          🎟️ Event Ticket Applications ({adminTickets.length})
+                        </h3>
+                        <span className="text-[12px] text-[#666666]">
+                          Approve or reject fan event registrations
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-[8px]">
+                        <select
+                          value={ticketEventFilter}
+                          onChange={(e) =>
+                            setTicketEventFilter(
+                              e.target.value ? Number(e.target.value) : ""
+                            )
+                          }
+                          className="h-[34px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                        >
+                          <option value="">All Events</option>
+                          {adminEvents.map((ev) => (
+                            <option key={ev.id} value={ev.id}>
+                              {ev.title}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={ticketStatusFilter}
+                          onChange={(e) =>
+                            setTicketStatusFilter(e.target.value)
+                          }
+                          className="h-[34px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                        >
+                          <option value="">All Statuses</option>
+                          <option value="PENDING">Pending</option>
+                          <option value="APPROVED">Approved</option>
+                          <option value="REJECTED">Rejected</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="mt-[14px] space-y-[10px]">
+                      {adminTickets.length === 0 ? (
+                        <p className="m-0 py-[24px] text-center text-[13px] text-[#8e8e8e]">
+                          No ticket applications found for this filter.
+                        </p>
+                      ) : (
+                        adminTickets.map((app) => (
+                          <div
+                            key={app.id}
+                            className="flex flex-wrap items-center justify-between gap-[12px] rounded-[14px] border border-black/[0.06] bg-[#f7f8fa] p-[14px]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-[8px]">
+                                <strong className="font-mono text-[13px] font-extrabold text-[#008b94]">
+                                  {app.ticketCode}
+                                </strong>
+                                <span
+                                  className={`rounded-full px-[8px] py-[2px] text-[10px] font-extrabold ${
+                                    app.status === "APPROVED"
+                                      ? "bg-[#dcfce7] text-[#15803d]"
+                                      : app.status === "REJECTED"
+                                        ? "bg-[#fee2e2] text-[#b91c1c]"
+                                        : "bg-[#fef3c7] text-[#b45309]"
+                                  }`}
+                                >
+                                  {app.status}
+                                </span>
+                                <span className="text-[13px] font-bold text-black">
+                                  Applicant: {app.userName} ({app.userEmail})
+                                </span>
+                              </div>
+                              <span className="mt-[4px] block text-[12px] text-[#666666]">
+                                Event: <strong>{app.eventTitle}</strong> ·
+                                Applied {formatDateTime(app.createdAt)}
+                              </span>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-[6px]">
+                              {app.status !== "APPROVED" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleReviewTicketStatus(
+                                      app,
+                                      "APPROVED"
+                                    )
+                                  }
+                                  className="rounded-full bg-[#00cbd5] px-[12px] py-[6px] text-[11px] font-extrabold text-white hover:bg-[#00b8c1]"
+                                >
+                                  ✓ Approve
+                                </button>
+                              )}
+                              {app.status !== "REJECTED" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleReviewTicketStatus(
+                                      app,
+                                      "REJECTED"
+                                    )
+                                  }
+                                  className="rounded-full bg-[#fff2f2] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d63333] hover:bg-[#ffe0e0]"
+                                >
+                                  ✕ Reject
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </section>
+                </div>
               </div>
             )}
 

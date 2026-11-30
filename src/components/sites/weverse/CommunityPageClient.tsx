@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  eventApi,
   fandomApi,
   fanLetterApi,
   followApi,
@@ -11,6 +12,8 @@ import {
   postApi,
   type ArtistProfileDto,
   type CommentDto,
+  type EventApplicationDto,
+  type EventDto,
   type FandomDetailDto,
   type FandomMediaGalleryItemDto,
   type FanLetterDto,
@@ -152,6 +155,17 @@ export function CommunityPageClient({
     []
   );
 
+  // Events & Notices states (Section 2.1)
+  const [beEvents, setBeEvents] = useState<EventDto[]>([]);
+  const [myEventTickets, setMyEventTickets] = useState<EventApplicationDto[]>(
+    []
+  );
+  const [noticeTypeFilter, setNoticeTypeFilter] = useState<string>("");
+  const [noticeViewMode, setNoticeViewMode] = useState<"events" | "my-tickets">(
+    "events"
+  );
+  const [applyingEventId, setApplyingEventId] = useState<number | null>(null);
+
   // Feed filter & sort states
   const [fanSortBy, setFanSortBy] = useState<"latest" | "popular">("latest");
   const [fanHasMediaOnly, setFanHasMediaOnly] = useState(false);
@@ -268,6 +282,19 @@ export function CommunityPageClient({
         beSummary?.joined ||
         joinedSlugs.includes(artist.slug))
   );
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const requestedTab = params.get("tab");
+      if (
+        requestedTab &&
+        (TABS as readonly string[]).includes(requestedTab)
+      ) {
+        setActiveTab(requestedTab as CommunityTab);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const onScroll = () => {
@@ -399,6 +426,77 @@ export function CommunityPageClient({
   useEffect(() => {
     void loadLettersFromBe();
   }, [loadLettersFromBe]);
+
+  // Load Official Notices & Events + My Event Tickets from BE
+  const loadEventsFromBe = useCallback(async () => {
+    try {
+      const evPage = await eventApi
+        .listEvents({
+          fandomId: resolvedFandomId ?? undefined,
+          fandomName: artist.name,
+          includeGlobal: true,
+          type: noticeTypeFilter || undefined,
+          size: 40,
+        })
+        .catch(() => null);
+      if (evPage) {
+        setBeEvents(evPage.items ?? evPage.content ?? []);
+      }
+
+      if (user) {
+        const myPage = await eventApi
+          .getMyApplications({ size: 40 })
+          .catch(() => null);
+        if (myPage) {
+          setMyEventTickets(myPage.items ?? myPage.content ?? []);
+        }
+      } else {
+        setMyEventTickets([]);
+      }
+    } catch {
+      // Ignore when offline
+    }
+  }, [artist.name, resolvedFandomId, noticeTypeFilter, user]);
+
+  useEffect(() => {
+    void loadEventsFromBe();
+  }, [loadEventsFromBe]);
+
+  const handleApplyEventInCommunity = async (ev: EventDto) => {
+    if (!user) {
+      openLoginModal(() => {
+        void handleApplyEventInCommunity(ev);
+      });
+      return;
+    }
+    setApplyingEventId(ev.id);
+    try {
+      const ticket = await eventApi.applyForEvent(ev.id);
+      setBeEvents((prev) =>
+        prev.map((item) =>
+          item.id === ev.id
+            ? {
+                ...item,
+                registeredCount: (item.registeredCount ?? 0) + 1,
+                remainingCapacity:
+                  item.remainingCapacity != null
+                    ? Math.max(0, item.remainingCapacity - 1)
+                    : null,
+                myApplication: ticket,
+              }
+            : item
+        )
+      );
+      setMyEventTickets((prev) => [ticket, ...prev]);
+      showToast(`Registered! Ticket code: ${ticket.ticketCode}`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not register for event"
+      );
+    } finally {
+      setApplyingEventId(null);
+    }
+  };
 
   // Load current user's Follow Network & Following Feed from BE
   const loadFollowNetworkFromBe = useCallback(async () => {
@@ -2457,28 +2555,61 @@ export function CommunityPageClient({
                 </div>
 
                 <ul className="m-0 mt-[12px] list-none divide-y divide-black/[0.04] p-0">
-                  {bundle.notices.slice(0, 3).map((notice) => (
-                    <li key={notice.id}>
-                      <Link
-                        href={`/notice/${notice.id}`}
-                        className="flex items-center justify-between gap-[10px] py-[10px] text-black no-underline transition-colors hover:text-[#00b8c1]"
-                      >
-                        <span className="flex min-w-0 items-center gap-[6px]">
-                          <span className="truncate text-[14px] font-medium leading-[20px]">
-                            {notice.title}
-                          </span>
-                          {notice.isNew && (
-                            <span className="inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full bg-[#fe5b58] text-[9px] font-bold text-white">
-                              N
+                  {beEvents.length > 0
+                    ? beEvents.slice(0, 3).map((ev) => (
+                        <li key={`be-ev-${ev.id}`}>
+                          <Link
+                            href={`/notice/${ev.id}`}
+                            className="flex items-center justify-between gap-[10px] py-[10px] text-black no-underline transition-colors hover:text-[#00b8c1]"
+                          >
+                            <span className="flex min-w-0 items-center gap-[8px]">
+                              <span
+                                className={`shrink-0 rounded-full px-[8px] py-[2px] text-[10px] font-extrabold ${
+                                  ev.type === "FANSIGN"
+                                    ? "bg-[#fce8ee] text-[#d6335a]"
+                                    : ev.type === "CONCERT"
+                                      ? "bg-[#f3e8ff] text-[#7c3aed]"
+                                      : ev.type === "GIVEAWAY"
+                                        ? "bg-[#fff3e0] text-[#d97706]"
+                                        : "bg-[#dffafb] text-[#008b94]"
+                                }`}
+                              >
+                                {ev.type}
+                              </span>
+                              <span className="truncate text-[14px] font-semibold leading-[20px]">
+                                {ev.title}
+                              </span>
                             </span>
-                          )}
-                        </span>
-                        <span className="shrink-0 text-[12px] text-[#8e8e8e]">
-                          {notice.shortDate}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
+                            <span className="shrink-0 text-[12px] font-semibold text-[#008b94]">
+                              {ev.capacity != null
+                                ? `${ev.registeredCount}/${ev.capacity} registered`
+                                : formatDateTime(ev.createdAt)}
+                            </span>
+                          </Link>
+                        </li>
+                      ))
+                    : bundle.notices.slice(0, 3).map((notice) => (
+                        <li key={notice.id}>
+                          <Link
+                            href={`/notice/${notice.id}`}
+                            className="flex items-center justify-between gap-[10px] py-[10px] text-black no-underline transition-colors hover:text-[#00b8c1]"
+                          >
+                            <span className="flex min-w-0 items-center gap-[6px]">
+                              <span className="truncate text-[14px] font-medium leading-[20px]">
+                                {notice.title}
+                              </span>
+                              {notice.isNew && (
+                                <span className="inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full bg-[#fe5b58] text-[9px] font-bold text-white">
+                                  N
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-[12px] text-[#8e8e8e]">
+                              {notice.shortDate}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
                 </ul>
               </section>
 
@@ -3546,37 +3677,321 @@ export function CommunityPageClient({
             )}
 
             {activeTab === "Notice" && (
-              <div className="wev-community-card mx-auto max-w-[820px] p-[24px]">
-                <h2 className="m-0 mb-[14px] text-[18px] font-bold text-black">
-                  {artist.name} Notices
-                </h2>
-                <ul className="m-0 list-none divide-y divide-black/[0.06] p-0">
-                  {bundle.notices.map((notice) => (
-                    <li key={notice.id}>
-                      <Link
-                        href={`/notice/${notice.id}`}
-                        className="flex items-center justify-between gap-[12px] py-[14px] text-black no-underline hover:text-[#00b8c1]"
+              <div className="mx-auto max-w-[920px] space-y-[18px]">
+                <div className="wev-community-card p-[22px]">
+                  <div className="flex flex-wrap items-center justify-between gap-[12px]">
+                    <div>
+                      <h2 className="m-0 text-[19px] font-extrabold text-black">
+                        📢 {artist.name} Official Notices &amp; Events
+                      </h2>
+                      <p className="mb-0 mt-[4px] text-[13px] text-[#666666]">
+                        Read official announcements and register for fan sign
+                        events, concerts, and giveaways to receive your
+                        electronic pass.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-[8px]">
+                      <button
+                        type="button"
+                        onClick={() => setNoticeViewMode("events")}
+                        className={`rounded-full px-[14px] py-[7px] text-[12px] font-extrabold ${
+                          noticeViewMode === "events"
+                            ? "bg-black text-white"
+                            : "bg-[#f2f4f8] text-[#484848]"
+                        }`}
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-[6px]">
-                            <strong className="truncate text-[15px] font-semibold">
-                              {notice.title}
-                            </strong>
-                            {notice.isNew && (
-                              <span className="inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full bg-[#fe5b58] text-[9px] font-bold text-white">
-                                N
+                        All Events ({beEvents.length || bundle.notices.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNoticeViewMode("my-tickets")}
+                        className={`rounded-full px-[14px] py-[7px] text-[12px] font-extrabold ${
+                          noticeViewMode === "my-tickets"
+                            ? "bg-[#00cbd5] text-white"
+                            : "bg-[#dffafb] text-[#008b94]"
+                        }`}
+                      >
+                        🎟️ My Event Tickets ({myEventTickets.length})
+                      </button>
+                    </div>
+                  </div>
+
+                  {noticeViewMode === "events" && (
+                    <div className="mt-[14px] flex flex-wrap items-center gap-[8px] border-t border-black/[0.05] pt-[12px]">
+                      {(
+                        [
+                          { id: "", label: "All Types" },
+                          { id: "NOTICE", label: "📢 Notice" },
+                          { id: "FANSIGN", label: "✍️ Fan Sign" },
+                          { id: "CONCERT", label: "🎤 Concert" },
+                          { id: "GIVEAWAY", label: "🎁 Giveaway" },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.id || "ALL"}
+                          type="button"
+                          onClick={() => setNoticeTypeFilter(t.id)}
+                          className={`rounded-full px-[12px] py-[5px] text-[12px] font-bold transition-colors ${
+                            noticeTypeFilter === t.id
+                              ? "bg-black text-white"
+                              : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {noticeViewMode === "my-tickets" ? (
+                  <div className="space-y-[14px]">
+                    {!user ? (
+                      <div className="wev-community-card p-[36px] text-center">
+                        <p className="m-0 text-[14px] text-[#666666]">
+                          Sign in to view your registered event tickets and
+                          approval status.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openLoginModal()}
+                          className="mt-[14px] rounded-full bg-[#00cbd5] px-[22px] py-[9px] text-[13px] font-extrabold text-white"
+                        >
+                          Sign In
+                        </button>
+                      </div>
+                    ) : myEventTickets.length === 0 ? (
+                      <div className="wev-community-card p-[36px] text-center text-[14px] text-[#8e8e8e]">
+                        You have not registered for any events yet. Switch to{" "}
+                        <strong>All Events</strong> to claim your first ticket!
+                      </div>
+                    ) : (
+                      myEventTickets.map((ticket) => (
+                        <div
+                          key={ticket.id}
+                          className="flex flex-wrap items-center justify-between gap-[16px] rounded-[18px] border-2 border-[#00cbd5] bg-[#121c2e] p-[20px] text-white shadow-md"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-[8px]">
+                              <span className="rounded-full bg-[#00cbd5]/20 px-[10px] py-[3px] text-[10px] font-extrabold text-[#00cbd5]">
+                                {ticket.eventType || "EVENT"}
                               </span>
+                              <span
+                                className={`rounded-full px-[10px] py-[3px] text-[10px] font-extrabold ${
+                                  ticket.status === "APPROVED"
+                                    ? "bg-[#00cbd5] text-white"
+                                    : ticket.status === "REJECTED"
+                                      ? "bg-[#fe5b58] text-white"
+                                      : "bg-[#f59e0b] text-white"
+                                }`}
+                              >
+                                {ticket.status === "APPROVED"
+                                  ? "✓ APPROVED"
+                                  : ticket.status === "REJECTED"
+                                    ? "✕ REJECTED"
+                                    : "⏳ PENDING APPROVAL"}
+                              </span>
+                            </div>
+                            <Link
+                              href={`/notice/${ticket.eventId}`}
+                              className="mt-[8px] block text-[17px] font-extrabold text-white no-underline hover:underline"
+                            >
+                              {ticket.eventTitle}
+                            </Link>
+                            <span className="mt-[4px] block text-[12px] text-white/70">
+                              Registered on {formatDateTime(ticket.createdAt)}
+                              {ticket.eventStartTime
+                                ? ` · Event starts ${formatDateTime(
+                                    ticket.eventStartTime
+                                  )}`
+                                : ""}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-[12px]">
+                            <div className="rounded-[12px] border border-[#00cbd5]/50 bg-[#1d2b44] px-[16px] py-[10px] text-right">
+                              <span className="block text-[10px] font-bold uppercase tracking-wider text-[#00cbd5]">
+                                ELECTRONIC PASS CODE
+                              </span>
+                              <strong className="font-mono text-[17px] font-extrabold tracking-wider text-white">
+                                {ticket.ticketCode}
+                              </strong>
+                            </div>
+                            <Link
+                              href={`/notice/${ticket.eventId}`}
+                              className="rounded-full bg-white/15 px-[14px] py-[8px] text-[12px] font-bold text-white no-underline hover:bg-white/25"
+                            >
+                              Details →
+                            </Link>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : beEvents.length > 0 ? (
+                  <div className="space-y-[14px]">
+                    {beEvents.map((ev) => {
+                      const cap = ev.capacity;
+                      const reg = ev.registeredCount ?? 0;
+                      const pct =
+                        cap != null && cap > 0
+                          ? Math.min(100, Math.round((reg / cap) * 100))
+                          : 0;
+                      const ticket = ev.myApplication;
+
+                      return (
+                        <div
+                          key={ev.id}
+                          className="wev-community-card p-[22px] transition-shadow hover:shadow-md"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-[12px]">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-[8px]">
+                                <span
+                                  className={`rounded-full px-[10px] py-[3px] text-[10px] font-extrabold ${
+                                    ev.type === "FANSIGN"
+                                      ? "bg-[#fce8ee] text-[#d6335a]"
+                                      : ev.type === "CONCERT"
+                                        ? "bg-[#f3e8ff] text-[#7c3aed]"
+                                        : ev.type === "GIVEAWAY"
+                                          ? "bg-[#fff3e0] text-[#d97706]"
+                                          : "bg-[#dffafb] text-[#008b94]"
+                                  }`}
+                                >
+                                  {ev.type}
+                                </span>
+                                <span className="rounded-full bg-[#121c2e] px-[9px] py-[3px] text-[10px] font-extrabold text-[#00cbd5]">
+                                  {ev.fandomName
+                                    ? `🏛️ ${ev.fandomName}`
+                                    : "🌐 Global Notice"}
+                                </span>
+                                <span
+                                  className={`rounded-full px-[9px] py-[3px] text-[10px] font-extrabold ${
+                                    ev.applicationOpen
+                                      ? "bg-[#dcfce7] text-[#15803d]"
+                                      : "bg-[#f2f4f8] text-[#666666]"
+                                  }`}
+                                >
+                                  {ev.applicationOpen
+                                    ? "● Open for Registration"
+                                    : "Registration Closed"}
+                                </span>
+                                <span className="text-[12px] text-[#8e8e8e]">
+                                  {formatDateTime(ev.createdAt)}
+                                </span>
+                              </div>
+
+                              <Link
+                                href={`/notice/${ev.id}`}
+                                className="mt-[8px] block text-[17px] font-extrabold leading-[24px] text-black no-underline hover:text-[#008b94]"
+                              >
+                                {ev.title}
+                              </Link>
+
+                              {ev.description && (
+                                <p className="mb-0 mt-[6px] line-clamp-2 text-[13px] leading-[19px] text-[#484848]">
+                                  {ev.description}
+                                </p>
+                              )}
+                            </div>
+
+                            {cap != null && cap > 0 && (
+                              <div className="shrink-0 rounded-[12px] bg-[#f7f8fa] px-[14px] py-[8px] text-right">
+                                <span className="block text-[10px] font-bold uppercase text-[#8e8e8e]">
+                                  REGISTERED
+                                </span>
+                                <strong className="text-[15px] font-extrabold text-[#008b94]">
+                                  {reg} / {cap}
+                                </strong>
+                              </div>
                             )}
                           </div>
-                          <span className="mt-[4px] block text-[12px] text-[#8e8e8e]">
-                            {notice.date}
-                          </span>
+
+                          {cap != null && cap > 0 && (
+                            <div className="mt-[12px]">
+                              <div className="h-[7px] w-full overflow-hidden rounded-full bg-[#ebedf2]">
+                                <div
+                                  className="h-full rounded-full bg-[#00cbd5]"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="mt-[14px] flex flex-wrap items-center justify-between gap-[10px] border-t border-black/[0.05] pt-[12px]">
+                            {ticket ? (
+                              <div className="inline-flex flex-wrap items-center gap-[8px] rounded-full bg-[#121c2e] px-[14px] py-[6px] text-[12px] text-white">
+                                <span className="font-bold text-[#00cbd5]">
+                                  🎟️ Pass: {ticket.ticketCode}
+                                </span>
+                                <span className="rounded-full bg-white/15 px-[8px] py-[1px] text-[10px] font-extrabold">
+                                  {ticket.status}
+                                </span>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={
+                                  applyingEventId === ev.id ||
+                                  !ev.applicationOpen
+                                }
+                                onClick={() =>
+                                  void handleApplyEventInCommunity(ev)
+                                }
+                                className="rounded-full bg-[#00cbd5] px-[18px] py-[8px] text-[12px] font-extrabold text-white hover:bg-[#00b8c1] disabled:bg-[#cbd5e1]"
+                              >
+                                {applyingEventId === ev.id
+                                  ? "Claiming Ticket..."
+                                  : ev.applicationOpen
+                                    ? "🎟️ Apply for Event / Claim Ticket"
+                                    : "Registration Closed"}
+                              </button>
+                            )}
+
+                            <Link
+                              href={`/notice/${ev.id}`}
+                              className="inline-flex items-center gap-[4px] text-[13px] font-bold text-[#008b94] no-underline hover:underline"
+                            >
+                              <span>View Event Details &amp; Ticket</span>
+                              <ArrowRightIcon className="h-[14px] w-[14px]" />
+                            </Link>
+                          </div>
                         </div>
-                        <ArrowRightIcon className="h-[16px] w-[16px] shrink-0 text-[#8e8e8e]" />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="wev-community-card p-[24px]">
+                    <ul className="m-0 list-none divide-y divide-black/[0.06] p-0">
+                      {bundle.notices.map((notice) => (
+                        <li key={notice.id}>
+                          <Link
+                            href={`/notice/${notice.id}`}
+                            className="flex items-center justify-between gap-[12px] py-[14px] text-black no-underline hover:text-[#00b8c1]"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-[6px]">
+                                <strong className="truncate text-[15px] font-semibold">
+                                  {notice.title}
+                                </strong>
+                                {notice.isNew && (
+                                  <span className="inline-flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full bg-[#fe5b58] text-[9px] font-bold text-white">
+                                    N
+                                  </span>
+                                )}
+                              </div>
+                              <span className="mt-[4px] block text-[12px] text-[#8e8e8e]">
+                                {notice.date}
+                              </span>
+                            </div>
+                            <ArrowRightIcon className="h-[16px] w-[16px] shrink-0 text-[#8e8e8e]" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             )}
 

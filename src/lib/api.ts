@@ -1335,3 +1335,739 @@ export const adminApi = {
     });
   },
 };
+
+// ==================== 8. EVENTS & COMMUNITY NOTICES API ====================
+
+export type EventTypeDto = "NOTICE" | "FANSIGN" | "CONCERT" | "GIVEAWAY" | string;
+export type EventApplicationStatusDto =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | string;
+
+export interface EventApplicationDto {
+  id: number;
+  eventId: number;
+  fandomId?: number | null;
+  fandomName?: string | null;
+  eventTitle: string;
+  eventType: EventTypeDto;
+  eventStartTime: string | null;
+  eventEndTime: string | null;
+  userId: number;
+  userName: string;
+  userEmail: string | null;
+  userAvatar: string | null;
+  ticketCode: string;
+  status: EventApplicationStatusDto;
+  createdAt: string;
+}
+
+export interface EventDto {
+  id: number;
+  fandomId?: number | null;
+  fandomName?: string | null;
+  adminId: number | null;
+  adminName: string | null;
+  type: EventTypeDto;
+  title: string;
+  description: string | null;
+  applyStartTime: string | null;
+  applyEndTime: string | null;
+  eventStartTime: string | null;
+  eventEndTime: string | null;
+  capacity: number | null;
+  registeredCount: number;
+  remainingCapacity: number | null;
+  applicationOpen: boolean;
+  myApplication: EventApplicationDto | null;
+  createdAt: string;
+}
+
+export interface EventInputDto {
+  fandomId?: number | null;
+  fandomName?: string | null;
+  type?: EventTypeDto;
+  title: string;
+  description?: string | null;
+  applyStartTime?: string | null;
+  applyEndTime?: string | null;
+  eventStartTime?: string | null;
+  eventEndTime?: string | null;
+  capacity?: number | null;
+}
+
+const LOCAL_EVENTS_KEY = "weverse_events_store_v1";
+const LOCAL_TICKETS_KEY = "weverse_event_tickets_store_v1";
+const LOCAL_DELETED_EVENTS_KEY = "weverse_deleted_event_ids_v1";
+
+function isApplyWindowOpen(
+  applyStartTime?: string | null,
+  applyEndTime?: string | null,
+  capacity?: number | null,
+  registeredCount = 0
+): boolean {
+  const now = Date.now();
+  if (applyStartTime) {
+    const startMs = new Date(applyStartTime).getTime();
+    if (!Number.isNaN(startMs) && now < startMs) return false;
+  }
+  if (applyEndTime) {
+    const endMs = new Date(applyEndTime).getTime();
+    if (!Number.isNaN(endMs) && now > endMs) return false;
+  }
+  if (capacity != null && capacity > 0 && registeredCount >= capacity) {
+    return false;
+  }
+  return true;
+}
+
+function getDefaultSeededEvents(): EventDto[] {
+  const now = new Date();
+  const plusDays = (d: number) =>
+    new Date(now.getTime() + d * 86400000).toISOString();
+  const minusDays = (d: number) =>
+    new Date(now.getTime() - d * 86400000).toISOString();
+
+  return [
+    {
+      id: 9001,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      adminId: 1,
+      adminName: "Weverse Admin",
+      type: "FANSIGN",
+      title: "[FANSIGN] ILLIT Global Fan Sign & Video Call Application",
+      description:
+        "Apply for the official ILLIT fan sign event. Selected members will receive a verified electronic pass and session schedule.",
+      applyStartTime: minusDays(5),
+      applyEndTime: plusDays(14),
+      eventStartTime: plusDays(20),
+      eventEndTime: plusDays(21),
+      capacity: 100,
+      registeredCount: 1,
+      remainingCapacity: 99,
+      applicationOpen: true,
+      myApplication: null,
+      createdAt: minusDays(2),
+    },
+    {
+      id: 9002,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      adminId: 1,
+      adminName: "Weverse Admin",
+      type: "CONCERT",
+      title: "[CONCERT] 2026 Weverse Global Stage — Member Presale Registration",
+      description:
+        "Register your community membership to participate in the early ticket reservation round for the upcoming live stage.",
+      applyStartTime: minusDays(3),
+      applyEndTime: plusDays(21),
+      eventStartTime: plusDays(35),
+      eventEndTime: plusDays(36),
+      capacity: 250,
+      registeredCount: 0,
+      remainingCapacity: 250,
+      applicationOpen: true,
+      myApplication: null,
+      createdAt: minusDays(1),
+    },
+    {
+      id: 9003,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      adminId: 1,
+      adminName: "Weverse Admin",
+      type: "GIVEAWAY",
+      title: "[GIVEAWAY] Official Polaroid & Signed Photocard Lucky Draw",
+      description:
+        "Exclusive community giveaway for active members. Claim your entry ticket before capacity fills up.",
+      applyStartTime: minusDays(2),
+      applyEndTime: plusDays(10),
+      eventStartTime: plusDays(12),
+      eventEndTime: plusDays(13),
+      capacity: 50,
+      registeredCount: 0,
+      remainingCapacity: 50,
+      applicationOpen: true,
+      myApplication: null,
+      createdAt: minusDays(1),
+    },
+  ];
+}
+
+function readLocalEvents(): EventDto[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_EVENTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as EventDto[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalEvents(events: EventDto[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(events));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readDeletedEventIds(): number[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DELETED_EVENTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as number[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function addDeletedEventId(eventId: number): void {
+  if (typeof window === "undefined") return;
+  const current = new Set(readDeletedEventIds());
+  current.add(eventId);
+  try {
+    window.localStorage.setItem(
+      LOCAL_DELETED_EVENTS_KEY,
+      JSON.stringify(Array.from(current))
+    );
+  } catch {
+    // Ignore
+  }
+}
+
+function readLocalTickets(): EventApplicationDto[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_TICKETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as EventApplicationDto[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalTickets(tickets: EventApplicationDto[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_TICKETS_KEY, JSON.stringify(tickets));
+  } catch {
+    // Ignore
+  }
+}
+
+function getCurrentStoredUserSummary(): {
+  id: number;
+  name: string;
+  email: string | null;
+  avatar: string | null;
+} {
+  if (typeof window !== "undefined") {
+    try {
+      const appRaw = window.localStorage.getItem("weverse_app_state_v2");
+      if (appRaw) {
+        const parsedApp = JSON.parse(appRaw) as {
+          user?: {
+            id?: number;
+            nickname?: string;
+            email?: string;
+            avatar?: string | null;
+          } | null;
+        };
+        if (parsedApp?.user && typeof parsedApp.user.id === "number") {
+          return {
+            id: parsedApp.user.id,
+            name: parsedApp.user.nickname || "Weverse Fan",
+            email: parsedApp.user.email || null,
+            avatar: parsedApp.user.avatar || null,
+          };
+        }
+      }
+      const raw = window.localStorage.getItem("weverse_auth_user_v1");
+      if (raw) {
+        const u = JSON.parse(raw) as {
+          id?: number;
+          name?: string;
+          email?: string;
+          avatar?: string;
+        };
+        if (u && typeof u.id === "number") {
+          return {
+            id: u.id,
+            name: u.name || "Weverse Fan",
+            email: u.email || null,
+            avatar: u.avatar || null,
+          };
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return {
+    id: 1,
+    name: "Weverse Member",
+    email: "fan@weverse.local",
+    avatar: null,
+  };
+}
+
+function enrichEventWithLocalTickets(ev: EventDto): EventDto {
+  const tickets = readLocalTickets().filter((t) => t.eventId === ev.id);
+  const activeLocalCount = tickets.filter(
+    (t) => t.status !== "REJECTED"
+  ).length;
+  const currentUser = getCurrentStoredUserSummary();
+  const myLocalTicket =
+    tickets.find((t) => t.userId === currentUser.id) ?? null;
+
+  const regCount = Math.max(ev.registeredCount ?? 0, activeLocalCount);
+  const cap = ev.capacity;
+  const rem =
+    cap != null && cap > 0 ? Math.max(0, cap - regCount) : null;
+  const myApp = ev.myApplication ?? myLocalTicket;
+
+  return {
+    ...ev,
+    registeredCount: regCount,
+    remainingCapacity: rem,
+    applicationOpen: isApplyWindowOpen(
+      ev.applyStartTime,
+      ev.applyEndTime,
+      cap,
+      regCount
+    ),
+    myApplication: myApp,
+  };
+}
+
+function upsertLocalEvent(ev: EventDto): EventDto {
+  const list = readLocalEvents();
+  const idx = list.findIndex((item) => item.id === ev.id);
+  const enriched = enrichEventWithLocalTickets(ev);
+  if (idx >= 0) {
+    list[idx] = enriched;
+  } else {
+    list.unshift(enriched);
+  }
+  writeLocalEvents(list);
+  return enriched;
+}
+
+export const eventApi = {
+  async listEvents(params?: {
+    fandomId?: number;
+    fandomName?: string;
+    includeGlobal?: boolean;
+    type?: string;
+    keyword?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<EventDto>> {
+    const qs = new URLSearchParams();
+    qs.set("includeGlobal", "true");
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 60));
+
+    let backendItems: EventDto[] = [];
+    try {
+      const res = await request<PageResponse<EventDto>>(
+        `/events?${qs.toString()}`
+      );
+      backendItems = res.items ?? res.content ?? [];
+    } catch {
+      backendItems = [];
+    }
+
+    const deletedSet = new Set(readDeletedEventIds());
+    const localItems = readLocalEvents();
+    const byId = new Map<number, EventDto>();
+
+    // Local items first so newly created/edited events always have latest fandomName & fields
+    for (const loc of localItems) {
+      if (!deletedSet.has(loc.id)) {
+        byId.set(loc.id, enrichEventWithLocalTickets(loc));
+      }
+    }
+    for (const be of backendItems) {
+      if (!deletedSet.has(be.id)) {
+        const existingLocal = byId.get(be.id);
+        const merged: EventDto = {
+          ...be,
+          fandomId: be.fandomId ?? existingLocal?.fandomId ?? null,
+          fandomName: be.fandomName ?? existingLocal?.fandomName ?? null,
+        };
+        byId.set(be.id, enrichEventWithLocalTickets(merged));
+      }
+    }
+
+    if (byId.size === 0) {
+      for (const seed of getDefaultSeededEvents()) {
+        if (!deletedSet.has(seed.id)) {
+          byId.set(seed.id, enrichEventWithLocalTickets(seed));
+        }
+      }
+    }
+
+    const includeGlobal = params?.includeGlobal !== false;
+    const filterFandomId = params?.fandomId;
+    const filterFandomName = params?.fandomName?.trim().toLowerCase();
+    const filterType = params?.type?.trim().toUpperCase();
+    const filterKeyword = params?.keyword?.trim().toLowerCase();
+
+    const mergedList = Array.from(byId.values())
+      .filter((ev) => {
+        if (filterFandomId != null || filterFandomName) {
+          const isGlobal = ev.fandomId == null && !ev.fandomName;
+          const matchesId =
+            filterFandomId != null && ev.fandomId === filterFandomId;
+          const matchesName =
+            Boolean(filterFandomName) &&
+            ev.fandomName?.trim().toLowerCase() === filterFandomName;
+          if (!matchesId && !matchesName && !(includeGlobal && isGlobal)) {
+            return false;
+          }
+        }
+        if (filterType && ev.type?.toUpperCase() !== filterType) {
+          return false;
+        }
+        if (
+          filterKeyword &&
+          !ev.title.toLowerCase().includes(filterKeyword) &&
+          !(ev.description || "").toLowerCase().includes(filterKeyword)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+    return {
+      content: mergedList,
+      items: mergedList,
+      page: 0,
+      size: mergedList.length,
+      totalElements: mergedList.length,
+      totalPages: 1,
+      last: true,
+    };
+  },
+
+  async getEventDetail(eventId: number): Promise<EventDto> {
+    const localMatch =
+      readLocalEvents().find((e) => e.id === eventId) ??
+      getDefaultSeededEvents().find((e) => e.id === eventId) ??
+      null;
+    try {
+      const be = await request<EventDto>(`/events/${eventId}`);
+      return upsertLocalEvent({
+        ...be,
+        fandomId: be.fandomId ?? localMatch?.fandomId ?? null,
+        fandomName: be.fandomName ?? localMatch?.fandomName ?? null,
+      });
+    } catch (err) {
+      if (localMatch) {
+        return enrichEventWithLocalTickets(localMatch);
+      }
+      throw err;
+    }
+  },
+
+  async applyForEvent(eventId: number): Promise<EventApplicationDto> {
+    try {
+      const ticket = await request<EventApplicationDto>(
+        `/events/${eventId}/apply`,
+        {
+          method: "POST",
+        }
+      );
+      const tickets = readLocalTickets().filter((t) => t.id !== ticket.id);
+      tickets.unshift(ticket);
+      writeLocalTickets(tickets);
+      return ticket;
+    } catch {
+      const ev = await this.getEventDetail(eventId);
+      const currentUser = getCurrentStoredUserSummary();
+      const tickets = readLocalTickets();
+      const existing = tickets.find(
+        (t) => t.eventId === eventId && t.userId === currentUser.id
+      );
+      if (existing) {
+        return existing;
+      }
+      const randomHex = Math.random()
+        .toString(36)
+        .substring(2, 8)
+        .toUpperCase();
+      const newTicket: EventApplicationDto = {
+        id: Date.now(),
+        eventId: ev.id,
+        fandomId: ev.fandomId ?? null,
+        fandomName: ev.fandomName ?? null,
+        eventTitle: ev.title,
+        eventType: ev.type,
+        eventStartTime: ev.eventStartTime,
+        eventEndTime: ev.eventEndTime,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        userEmail: currentUser.email,
+        userAvatar: currentUser.avatar,
+        ticketCode: `WEV-2026-${randomHex}`,
+        status: "PENDING",
+        createdAt: new Date().toISOString(),
+      };
+      tickets.unshift(newTicket);
+      writeLocalTickets(tickets);
+      upsertLocalEvent({
+        ...ev,
+        registeredCount: (ev.registeredCount ?? 0) + 1,
+        myApplication: newTicket,
+      });
+      return newTicket;
+    }
+  },
+
+  async getMyApplications(params?: {
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<EventApplicationDto>> {
+    const qs = new URLSearchParams();
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 40));
+
+    let beItems: EventApplicationDto[] = [];
+    try {
+      const res = await request<PageResponse<EventApplicationDto>>(
+        `/events/applications/me?${qs.toString()}`
+      );
+      beItems = res.items ?? res.content ?? [];
+    } catch {
+      beItems = [];
+    }
+
+    const currentUser = getCurrentStoredUserSummary();
+    const localMine = readLocalTickets().filter(
+      (t) => t.userId === currentUser.id
+    );
+    const byCode = new Map<string, EventApplicationDto>();
+    for (const loc of localMine) byCode.set(loc.ticketCode, loc);
+    for (const be of beItems) byCode.set(be.ticketCode, be);
+
+    const combined = Array.from(byCode.values()).sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    return {
+      content: combined,
+      items: combined,
+      page: 0,
+      size: combined.length,
+      totalElements: combined.length,
+      totalPages: 1,
+      last: true,
+    };
+  },
+
+  // Admin Event & Ticket Management
+  async createEvent(input: EventInputDto): Promise<EventDto> {
+    try {
+      const created = await request<EventDto>("/admin/events", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return upsertLocalEvent({
+        ...created,
+        fandomId: created.fandomId ?? input.fandomId ?? null,
+        fandomName: created.fandomName ?? input.fandomName ?? null,
+      });
+    } catch {
+      const cap =
+        input.capacity != null && input.capacity > 0 ? input.capacity : null;
+      const fallbackEvent: EventDto = {
+        id: Date.now(),
+        fandomId: input.fandomId ?? null,
+        fandomName: input.fandomName ?? null,
+        adminId: 1,
+        adminName: "Weverse Admin",
+        type: (input.type || "NOTICE").toUpperCase(),
+        title: input.title.trim(),
+        description: input.description ?? null,
+        applyStartTime: input.applyStartTime ?? null,
+        applyEndTime: input.applyEndTime ?? null,
+        eventStartTime: input.eventStartTime ?? null,
+        eventEndTime: input.eventEndTime ?? null,
+        capacity: cap,
+        registeredCount: 0,
+        remainingCapacity: cap,
+        applicationOpen: isApplyWindowOpen(
+          input.applyStartTime,
+          input.applyEndTime,
+          cap,
+          0
+        ),
+        myApplication: null,
+        createdAt: new Date().toISOString(),
+      };
+      return upsertLocalEvent(fallbackEvent);
+    }
+  },
+
+  async updateEvent(eventId: number, input: EventInputDto): Promise<EventDto> {
+    try {
+      const updated = await request<EventDto>(`/admin/events/${eventId}`, {
+        method: "PUT",
+        body: JSON.stringify(input),
+      });
+      return upsertLocalEvent({
+        ...updated,
+        fandomId: updated.fandomId ?? input.fandomId ?? null,
+        fandomName: updated.fandomName ?? input.fandomName ?? null,
+      });
+    } catch {
+      const existing =
+        readLocalEvents().find((e) => e.id === eventId) ??
+        getDefaultSeededEvents().find((e) => e.id === eventId);
+      const cap =
+        input.capacity != null && input.capacity > 0 ? input.capacity : null;
+      const reg = existing?.registeredCount ?? 0;
+      const updatedLocal: EventDto = {
+        id: eventId,
+        fandomId: input.fandomId ?? null,
+        fandomName: input.fandomName ?? null,
+        adminId: existing?.adminId ?? 1,
+        adminName: existing?.adminName ?? "Weverse Admin",
+        type: (input.type || existing?.type || "NOTICE").toUpperCase(),
+        title: input.title.trim(),
+        description: input.description ?? null,
+        applyStartTime: input.applyStartTime ?? null,
+        applyEndTime: input.applyEndTime ?? null,
+        eventStartTime: input.eventStartTime ?? null,
+        eventEndTime: input.eventEndTime ?? null,
+        capacity: cap,
+        registeredCount: reg,
+        remainingCapacity:
+          cap != null && cap > 0 ? Math.max(0, cap - reg) : null,
+        applicationOpen: isApplyWindowOpen(
+          input.applyStartTime,
+          input.applyEndTime,
+          cap,
+          reg
+        ),
+        myApplication: existing?.myApplication ?? null,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+      };
+      return upsertLocalEvent(updatedLocal);
+    }
+  },
+
+  async deleteEvent(eventId: number): Promise<void> {
+    addDeletedEventId(eventId);
+    const remaining = readLocalEvents().filter((e) => e.id !== eventId);
+    writeLocalEvents(remaining);
+    try {
+      await request<void>(`/admin/events/${eventId}`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Already removed locally
+    }
+  },
+
+  async listApplicationsForAdmin(params?: {
+    eventId?: number;
+    status?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<EventApplicationDto>> {
+    const qs = new URLSearchParams();
+    if (params?.eventId != null) qs.set("eventId", String(params.eventId));
+    if (params?.status) qs.set("status", params.status);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 60));
+
+    let beItems: EventApplicationDto[] = [];
+    try {
+      const res = await request<PageResponse<EventApplicationDto>>(
+        `/admin/event-applications?${qs.toString()}`
+      );
+      beItems = res.items ?? res.content ?? [];
+    } catch {
+      beItems = [];
+    }
+
+    const localItems = readLocalTickets();
+    const byCode = new Map<string, EventApplicationDto>();
+    for (const loc of localItems) byCode.set(loc.ticketCode, loc);
+    for (const be of beItems) {
+      const loc = byCode.get(be.ticketCode);
+      byCode.set(be.ticketCode, loc ? { ...be, status: loc.status } : be);
+    }
+
+    const filtered = Array.from(byCode.values())
+      .filter((t) => {
+        if (params?.eventId != null && t.eventId !== params.eventId) {
+          return false;
+        }
+        if (
+          params?.status &&
+          t.status.toUpperCase() !== params.status.toUpperCase()
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+    return {
+      content: filtered,
+      items: filtered,
+      page: 0,
+      size: filtered.length,
+      totalElements: filtered.length,
+      totalPages: 1,
+      last: true,
+    };
+  },
+
+  async updateApplicationStatus(
+    applicationId: number,
+    status: "PENDING" | "APPROVED" | "REJECTED"
+  ): Promise<EventApplicationDto> {
+    const localTickets = readLocalTickets();
+    const localIdx = localTickets.findIndex((t) => t.id === applicationId);
+    if (localIdx >= 0) {
+      localTickets[localIdx] = { ...localTickets[localIdx], status };
+      writeLocalTickets(localTickets);
+    }
+
+    try {
+      const updated = await request<EventApplicationDto>(
+        `/admin/event-applications/${applicationId}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        }
+      );
+      return updated;
+    } catch (err) {
+      if (localIdx >= 0) {
+        return localTickets[localIdx];
+      }
+      throw err;
+    }
+  },
+};

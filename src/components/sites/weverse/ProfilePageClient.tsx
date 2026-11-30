@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   authApi,
+  eventApi,
   fandomApi,
   fanLetterApi,
   followApi,
@@ -12,6 +13,7 @@ import {
   postApi,
   resolveSlugForFandomName,
   type CommentDto,
+  type EventApplicationDto,
   type FanLetterDto,
   type FollowUserDto,
   type MyCommunityDto,
@@ -43,6 +45,7 @@ type ProfileMainTab =
   | "following-feed"
   | "fan-letters"
   | "communities"
+  | "event-tickets"
   | "artist-studio";
 
 const STICKER_EMOJI_MAP: Record<string, string> = {
@@ -97,6 +100,9 @@ export function ProfilePageClient() {
 
   const [mySentLetters, setMySentLetters] = useState<FanLetterDto[]>([]);
   const [myCommunities, setMyCommunities] = useState<MyCommunityDto[]>([]);
+  const [myEventTickets, setMyEventTickets] = useState<EventApplicationDto[]>(
+    []
+  );
 
   // Artist Studio & Inbox data
   const [artistInbox, setArtistInbox] = useState<FanLetterDto[]>([]);
@@ -167,6 +173,14 @@ export function ProfilePageClient() {
   const loadAllProfileData = useCallback(async () => {
     const tokens = getStoredTokens();
     if (!tokens?.accessToken) {
+      if (user) {
+        const ticketsPage = await eventApi
+          .getMyApplications({ size: 40 })
+          .catch(() => null);
+        if (ticketsPage) {
+          setMyEventTickets(ticketsPage.items ?? ticketsPage.content ?? []);
+        }
+      }
       setLoadingProfile(false);
       return;
     }
@@ -187,23 +201,27 @@ export function ProfilePageClient() {
         setArtistAvatar(me.avatar || "");
       }
 
-      const [postsPage, lettersPage, commsPage] = await Promise.all([
-        postApi.getUserPosts(me.id, { size: 30 }).catch(() => null),
-        fanLetterApi.getMySentLetters({ size: 30 }).catch(() => null),
-        fandomApi.getMyCommunities({ size: 50 }).catch(() => null),
-      ]);
+      const [postsPage, lettersPage, commsPage, ticketsPage] =
+        await Promise.all([
+          postApi.getUserPosts(me.id, { size: 30 }).catch(() => null),
+          fanLetterApi.getMySentLetters({ size: 30 }).catch(() => null),
+          fandomApi.getMyCommunities({ size: 50 }).catch(() => null),
+          eventApi.getMyApplications({ size: 40 }).catch(() => null),
+        ]);
 
       if (postsPage) setMyPosts(postsPage.items ?? postsPage.content ?? []);
       if (lettersPage)
         setMySentLetters(lettersPage.items ?? lettersPage.content ?? []);
       if (commsPage)
         setMyCommunities(commsPage.items ?? commsPage.content ?? []);
+      if (ticketsPage)
+        setMyEventTickets(ticketsPage.items ?? ticketsPage.content ?? []);
     } catch {
       // Handled gracefully
     } finally {
       setLoadingProfile(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     void loadAllProfileData();
@@ -1284,6 +1302,17 @@ export function ProfilePageClient() {
                   >
                     🏛️ Joined Communities ({myCommunities.length})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("event-tickets")}
+                    className={`rounded-full px-[16px] py-[8px] text-[12px] font-bold transition-colors ${
+                      activeTab === "event-tickets"
+                        ? "bg-[#00cbd5] text-white"
+                        : "bg-[#dffafb] text-[#008b94] hover:opacity-90"
+                    }`}
+                  >
+                    🎟️ My Event Tickets ({myEventTickets.length})
+                  </button>
                   {isArtistRole && (
                     <button
                       type="button"
@@ -1555,6 +1584,80 @@ export function ProfilePageClient() {
                               </div>
                             );
                           })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === "event-tickets" && (
+                    <div className="rounded-[16px] bg-white p-[20px] shadow-sm">
+                      <div className="mb-[14px] flex items-center justify-between">
+                        <h2 className="m-0 text-[16px] font-extrabold text-black">
+                          🎟️ My Electronic Event Passes ({myEventTickets.length})
+                        </h2>
+                      </div>
+
+                      {myEventTickets.length === 0 ? (
+                        <p className="m-0 py-[24px] text-center text-[14px] text-[#8e8e8e]">
+                          You haven&apos;t applied for any community events yet.
+                          Visit the{" "}
+                          <Link
+                            href="/illit"
+                            className="font-bold text-[#00b8c1]"
+                          >
+                            Notice &amp; Events tab
+                          </Link>{" "}
+                          to claim your ticket!
+                        </p>
+                      ) : (
+                        <div className="space-y-[12px]">
+                          {myEventTickets.map((ticket) => (
+                            <div
+                              key={ticket.id}
+                              className="flex flex-wrap items-center justify-between gap-[14px] rounded-[16px] border-2 border-[#00cbd5] bg-[#121c2e] p-[18px] text-white"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-[8px]">
+                                  <span className="rounded-full bg-[#00cbd5]/20 px-[9px] py-[2px] text-[10px] font-extrabold text-[#00cbd5]">
+                                    {ticket.eventType || "EVENT"}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-[10px] py-[2px] text-[10px] font-extrabold ${
+                                      ticket.status === "APPROVED"
+                                        ? "bg-[#00cbd5] text-white"
+                                        : ticket.status === "REJECTED"
+                                          ? "bg-[#fe5b58] text-white"
+                                          : "bg-[#f59e0b] text-white"
+                                    }`}
+                                  >
+                                    {ticket.status === "APPROVED"
+                                      ? "✓ APPROVED"
+                                      : ticket.status === "REJECTED"
+                                        ? "✕ NOT SELECTED"
+                                        : "⏳ PENDING REVIEW"}
+                                  </span>
+                                </div>
+                                <Link
+                                  href={`/notice/${ticket.eventId}`}
+                                  className="mt-[6px] block text-[15px] font-extrabold text-white no-underline hover:underline"
+                                >
+                                  {ticket.eventTitle}
+                                </Link>
+                                <span className="mt-[4px] block text-[11px] text-white/70">
+                                  Issued on {formatDateTime(ticket.createdAt)}
+                                </span>
+                              </div>
+
+                              <div className="rounded-[10px] border border-[#00cbd5]/50 bg-[#1d2b44] px-[14px] py-[8px] text-right">
+                                <span className="block text-[9px] font-bold uppercase tracking-wider text-[#00cbd5]">
+                                  TICKET CODE
+                                </span>
+                                <strong className="font-mono text-[15px] font-extrabold tracking-wider text-white">
+                                  {ticket.ticketCode}
+                                </strong>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
