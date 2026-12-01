@@ -318,6 +318,39 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       const tokens = getStoredTokens();
       if (tokens?.accessToken) {
         try {
+          const freshProfile = await authApi.getMyProfile();
+          updateClientStore((prev) => ({
+            ...prev,
+            user: {
+              id: freshProfile.id,
+              nickname:
+                freshProfile.artistProfile?.stageName ||
+                freshProfile.name ||
+                prev.user?.nickname ||
+                "Weverse Fan",
+              email: freshProfile.email ?? prev.user?.email ?? "",
+              avatar:
+                freshProfile.artistProfile?.avatar ||
+                freshProfile.avatar ||
+                null,
+              role: freshProfile.role,
+              verified:
+                freshProfile.role?.toUpperCase() === "ARTIST" ||
+                Boolean(freshProfile.artistProfile?.verified),
+              membershipTier:
+                freshProfile.memberProfile?.membershipTier ??
+                prev.user?.membershipTier ??
+                "STANDARD",
+              jellyBalance:
+                freshProfile.memberProfile?.totalLoyaltyPoints ??
+                prev.user?.jellyBalance ??
+                350,
+            },
+          }));
+        } catch {
+          // Keep existing cached user if profile refresh fails
+        }
+        try {
           const myComms = await fandomApi.getMyCommunities({ size: 100 });
           const mySlugs = myComms.content.map((c) =>
             resolveSlugForFandomName(c.fandomName)

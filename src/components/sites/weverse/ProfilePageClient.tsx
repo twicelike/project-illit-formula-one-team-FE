@@ -565,7 +565,22 @@ export function ProfilePageClient() {
       if (isArtistRole) {
         setArtistAvatar(uploaded.mediaUrl);
       }
-      showToast("Avatar uploaded! Click Save Profile Changes to apply.");
+      const fallbackName =
+        editName.trim() ||
+        profile?.name ||
+        user?.nickname ||
+        "Weverse Member";
+      try {
+        const updated = await authApi.updateMyProfile({
+          name: fallbackName,
+          avatar: uploaded.mediaUrl,
+        });
+        setProfile(updated);
+        await refreshCommunitiesFromBackend();
+        showToast("Avatar updated!");
+      } catch {
+        showToast("Avatar uploaded! Click Save Profile Changes to apply.");
+      }
     } catch (err) {
       showToast(
         err instanceof Error
@@ -650,8 +665,18 @@ export function ProfilePageClient() {
         avatar: artistAvatar.trim() || null,
       });
       setProfile((prev) =>
-        prev ? { ...prev, artistProfile: updatedArtist } : prev
+        prev
+          ? {
+              ...prev,
+              avatar: updatedArtist.avatar ?? prev.avatar,
+              artistProfile: updatedArtist,
+            }
+          : prev
       );
+      if (updatedArtist.avatar) {
+        setEditAvatar(updatedArtist.avatar);
+      }
+      await refreshCommunitiesFromBackend();
       showToast("Official Artist Profile updated!");
     } catch (err) {
       showToast(
@@ -1359,10 +1384,11 @@ export function ProfilePageClient() {
                       )}
                       <button
                         type="button"
+                        disabled={uploadingAvatar}
                         onClick={() => avatarInputRef.current?.click()}
-                        className="absolute bottom-0 right-0 rounded-full bg-black px-[8px] py-[2px] text-[10px] font-bold text-white shadow"
+                        className="absolute bottom-0 right-0 rounded-full bg-black px-[8px] py-[2px] text-[10px] font-bold text-white shadow disabled:opacity-60"
                       >
-                        Edit
+                        {uploadingAvatar ? "..." : "Edit"}
                       </button>
                       <input
                         ref={avatarInputRef}
