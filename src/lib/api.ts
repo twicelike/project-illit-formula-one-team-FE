@@ -1,4 +1,5 @@
 import { FEATURED_ARTISTS } from "@/components/sites/weverse/data";
+import { deleteVodBlobFromIdb } from "@/lib/liveVodVault";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") ||
@@ -830,7 +831,12 @@ export const postApi = {
 
   async uploadMedia(
     file: File,
-    folder: "posts" | "avatars" | "banners" | "fan-letters" = "posts"
+    folder:
+      | "posts"
+      | "avatars"
+      | "banners"
+      | "fan-letters"
+      | "livestreams" = "posts"
   ): Promise<MediaUploadDto> {
     const formData = new FormData();
     formData.append("file", file);
@@ -1569,6 +1575,7 @@ function getCurrentStoredUserSummary(): {
   name: string;
   email: string | null;
   avatar: string | null;
+  role: string;
 } {
   if (typeof window !== "undefined") {
     try {
@@ -1580,6 +1587,7 @@ function getCurrentStoredUserSummary(): {
             nickname?: string;
             email?: string;
             avatar?: string | null;
+            role?: string | null;
           } | null;
         };
         if (parsedApp?.user && typeof parsedApp.user.id === "number") {
@@ -1588,6 +1596,7 @@ function getCurrentStoredUserSummary(): {
             name: parsedApp.user.nickname || "Weverse Fan",
             email: parsedApp.user.email || null,
             avatar: parsedApp.user.avatar || null,
+            role: parsedApp.user.role || "FAN",
           };
         }
       }
@@ -1598,6 +1607,7 @@ function getCurrentStoredUserSummary(): {
           name?: string;
           email?: string;
           avatar?: string;
+          role?: string;
         };
         if (u && typeof u.id === "number") {
           return {
@@ -1605,6 +1615,7 @@ function getCurrentStoredUserSummary(): {
             name: u.name || "Weverse Fan",
             email: u.email || null,
             avatar: u.avatar || null,
+            role: u.role || "FAN",
           };
         }
       }
@@ -1617,6 +1628,7 @@ function getCurrentStoredUserSummary(): {
     name: "Weverse Member",
     email: "fan@weverse.local",
     avatar: null,
+    role: "FAN",
   };
 }
 
@@ -1672,17 +1684,24 @@ export const eventApi = {
     page?: number;
     size?: number;
   }): Promise<PageResponse<EventDto>> {
+    const includeGlobal = params?.includeGlobal === true;
     const qs = new URLSearchParams();
-    qs.set("includeGlobal", "true");
+    if (params?.fandomId != null) qs.set("fandomId", String(params.fandomId));
+    if (params?.fandomName) qs.set("fandomName", params.fandomName);
+    qs.set("includeGlobal", includeGlobal ? "true" : "false");
+    if (params?.type) qs.set("type", params.type);
+    if (params?.keyword) qs.set("keyword", params.keyword);
     qs.set("page", String(params?.page ?? 0));
     qs.set("size", String(params?.size ?? 60));
 
     let backendItems: EventDto[] = [];
+    let backendSucceeded = false;
     try {
       const res = await request<PageResponse<EventDto>>(
         `/events?${qs.toString()}`
       );
       backendItems = res.items ?? res.content ?? [];
+      backendSucceeded = true;
     } catch {
       backendItems = [];
     }
@@ -1709,7 +1728,7 @@ export const eventApi = {
       }
     }
 
-    if (byId.size === 0) {
+    if (!backendSucceeded && byId.size === 0) {
       for (const seed of getDefaultSeededEvents()) {
         if (!deletedSet.has(seed.id)) {
           byId.set(seed.id, enrichEventWithLocalTickets(seed));
@@ -1717,7 +1736,6 @@ export const eventApi = {
       }
     }
 
-    const includeGlobal = params?.includeGlobal !== false;
     const filterFandomId = params?.fandomId;
     const filterFandomName = params?.fandomName?.trim().toLowerCase();
     const filterType = params?.type?.trim().toUpperCase();
@@ -2068,6 +2086,1076 @@ export const eventApi = {
         return localTickets[localIdx];
       }
       throw err;
+    }
+  },
+};
+
+// ==================== WEVERSE LIVE (LIVESTREAM + REALTIME CHAT + WEBRTC) ====================
+
+export type LivestreamStatusType = "LIVE" | "SCHEDULED" | "ENDED" | string;
+export type LivestreamProviderType = "WEBCAM" | "MP4" | "YOUTUBE" | "HLS" | string;
+
+export interface LivestreamMessageDto {
+  id: number;
+  livestreamId: number;
+  userId?: number | null;
+  authorName: string;
+  authorAvatar?: string | null;
+  authorRole: string;
+  artistMessage: boolean;
+  pinned: boolean;
+  content: string;
+  createdAt: string;
+}
+
+export interface LivestreamDto {
+  id: number;
+  fandomId?: number | null;
+  fandomName?: string | null;
+  artistId?: number | null;
+  artistStageName: string;
+  artistAvatar?: string | null;
+  companyName?: string | null;
+  title: string;
+  description?: string | null;
+  coverImageUrl?: string | null;
+  provider: LivestreamProviderType;
+  providerChannelId?: string | null;
+  playbackUrl?: string | null;
+  status: LivestreamStatusType;
+  scheduledAt?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  createdAt: string;
+  durationSeconds: number;
+  durationLabel: string;
+  serverElapsedSeconds: number;
+  activeViewers: number;
+  peakViewers: number;
+  totalHearts: number;
+  totalMessages: number;
+  pinnedMessage?: LivestreamMessageDto | null;
+  visibility?: "PUBLIC" | "HIDDEN" | string;
+  chatEnabled?: boolean;
+  isFeatured?: boolean;
+  updatedAt?: string | null;
+}
+
+export interface UpdateLivestreamInput {
+  title?: string;
+  description?: string | null;
+  coverImageUrl?: string | null;
+  playbackUrl?: string | null;
+  provider?: LivestreamProviderType;
+  scheduledAt?: string | null;
+  visibility?: "PUBLIC" | "HIDDEN";
+  chatEnabled?: boolean;
+  isFeatured?: boolean;
+}
+
+export interface AdminLivestreamModerationInput {
+  visibility?: "PUBLIC" | "HIDDEN";
+  chatEnabled?: boolean;
+  forceEnd?: boolean;
+}
+
+export interface ArtistLivestreamDashboardDto {
+  totalBroadcasts: number;
+  liveCount: number;
+  scheduledCount: number;
+  replayCount: number;
+  hiddenCount: number;
+  totalViews: number;
+  totalHearts: number;
+  totalMessages: number;
+  items: PageResponse<LivestreamDto>;
+}
+
+export interface CreateLivestreamInput {
+  fandomId?: number | null;
+  fandomName?: string | null;
+  artistId?: number | null;
+  artistStageName?: string | null;
+  artistAvatar?: string | null;
+  title: string;
+  description?: string;
+  coverImageUrl?: string;
+  provider?: LivestreamProviderType;
+  providerChannelId?: string;
+  playbackUrl?: string;
+  status?: LivestreamStatusType;
+  scheduledAt?: string | null;
+  initialPinnedMessage?: string;
+}
+
+export interface UpdateLivestreamStatusInput {
+  status: "LIVE" | "SCHEDULED" | "ENDED";
+  playbackUrl?: string;
+  coverImageUrl?: string;
+  durationSeconds?: number;
+}
+
+export interface LivestreamHeartDto {
+  livestreamId: number;
+  addedHearts: number;
+  totalHearts: number;
+  activeViewers: number;
+  peakViewers: number;
+}
+
+export interface WebRtcSignalInput {
+  type: "VIEWER_JOIN" | "OFFER" | "ANSWER" | "ICE_CANDIDATE" | "BROADCASTER_READY";
+  senderId: string;
+  targetId?: string;
+  payload?: Record<string, unknown>;
+}
+
+const LOCAL_LIVESTREAMS_KEY = "weverse_local_livestreams_v1";
+const LOCAL_LIVE_MESSAGES_KEY = "weverse_local_live_messages_v2";
+const LOCAL_DELETED_LIVE_IDS_KEY = "weverse_deleted_livestream_ids_v1";
+
+function getDefaultSeededLivestreams(): LivestreamDto[] {
+  const now = Date.now();
+
+  return [
+    {
+      id: 801,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      artistId: 2,
+      artistStageName: "YUNAH",
+      artistAvatar: "/sites/weverse/artists/hyolyn-logo.webp",
+      companyName: "BELIFT LAB",
+      title: "YUNAH's Late Night Practice Room Live",
+      description:
+        "GLLIT! Let's chat after dance practice, listen to our B-side tracks together, and read your fan letters live! Drop your questions in the live chat below.",
+      coverImageUrl: "/sites/weverse/hero/slide-15.webp",
+      provider: "MP4",
+      providerChannelId: "illit-yunah-practice-live",
+      playbackUrl:
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+      status: "LIVE",
+      scheduledAt: new Date(now - 45 * 60 * 1000).toISOString(),
+      startedAt: new Date(now - 42 * 60 * 1000).toISOString(),
+      endedAt: null,
+      createdAt: new Date(now - 45 * 60 * 1000).toISOString(),
+      durationSeconds: 0,
+      durationLabel: "42:18",
+      serverElapsedSeconds: 2538,
+      activeViewers: 14820,
+      peakViewers: 14820,
+      totalHearts: 284590,
+      totalMessages: 0,
+      pinnedMessage: null,
+      visibility: "PUBLIC",
+      chatEnabled: true,
+      isFeatured: false,
+    },
+    {
+      id: 802,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      artistId: 2,
+      artistStageName: "YUNAH",
+      artistAvatar: "/sites/weverse/artists/hyolyn-logo.webp",
+      companyName: "BELIFT LAB",
+      title: "ILLIT Comeback Countdown & Album Unboxing Together",
+      description:
+        "Countdown to our new mini album release! We will unbox all 3 photobook versions live and share behind-the-scenes stories.",
+      coverImageUrl: "/sites/weverse/hero/slide-07.webp",
+      provider: "WEBCAM",
+      providerChannelId: "illit-comeback-unboxing",
+      playbackUrl: null,
+      status: "SCHEDULED",
+      scheduledAt: new Date(now + 4 * 3600 * 1000 + 18 * 60 * 1000).toISOString(),
+      startedAt: null,
+      endedAt: null,
+      createdAt: new Date(now - 2 * 3600 * 1000).toISOString(),
+      durationSeconds: 0,
+      durationLabel: "UPCOMING",
+      serverElapsedSeconds: 0,
+      activeViewers: 3420,
+      peakViewers: 3420,
+      totalHearts: 18200,
+      totalMessages: 0,
+      pinnedMessage: null,
+      visibility: "PUBLIC",
+      chatEnabled: true,
+      isFeatured: false,
+    },
+    {
+      id: 803,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      artistId: 2,
+      artistStageName: "YUNAH",
+      artistAvatar: "/sites/weverse/artists/hyolyn-logo.webp",
+      companyName: "BELIFT LAB",
+      title: "After Music Bank 1st Win Stage! Thank You So Much GLLIT",
+      description:
+        "Celebrating our trophy backstage with cake and reading GLLIT's congratulation messages!",
+      coverImageUrl: "/sites/weverse/hero/slide-04.webp",
+      provider: "MP4",
+      providerChannelId: "illit-musicbank-win-replay",
+      playbackUrl:
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+      status: "ENDED",
+      scheduledAt: new Date(now - 2 * 86400 * 1000).toISOString(),
+      startedAt: new Date(now - 2 * 86400 * 1000).toISOString(),
+      endedAt: new Date(now - 2 * 86400 * 1000 + 1458 * 1000).toISOString(),
+      createdAt: new Date(now - 2 * 86400 * 1000).toISOString(),
+      durationSeconds: 1458,
+      durationLabel: "24:18",
+      serverElapsedSeconds: 0,
+      activeViewers: 0,
+      peakViewers: 182400,
+      totalHearts: 1240000,
+      totalMessages: 0,
+      pinnedMessage: null,
+      visibility: "PUBLIC",
+      chatEnabled: true,
+      isFeatured: false,
+    },
+    {
+      id: 804,
+      fandomId: 1,
+      fandomName: "ILLIT",
+      artistId: 3,
+      artistStageName: "MINJU",
+      artistAvatar: "/sites/weverse/artists/hyolyn-logo.webp",
+      companyName: "BELIFT LAB",
+      title: "MINJU's Birthday Cafe & Late Night Acoustic Playlist Q&A",
+      description:
+        "Singing acoustic covers requested by fans in the live chat and decorating birthday cookies.",
+      coverImageUrl: "/sites/weverse/hero/slide-06.webp",
+      provider: "MP4",
+      providerChannelId: "illit-minju-bday-replay",
+      playbackUrl:
+        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
+      status: "ENDED",
+      scheduledAt: new Date(now - 5 * 86400 * 1000).toISOString(),
+      startedAt: new Date(now - 5 * 86400 * 1000).toISOString(),
+      endedAt: new Date(now - 5 * 86400 * 1000 + 2325 * 1000).toISOString(),
+      createdAt: new Date(now - 5 * 86400 * 1000).toISOString(),
+      durationSeconds: 2325,
+      durationLabel: "38:45",
+      serverElapsedSeconds: 0,
+      activeViewers: 0,
+      peakViewers: 145900,
+      totalHearts: 940800,
+      totalMessages: 0,
+      pinnedMessage: null,
+      visibility: "PUBLIC",
+      chatEnabled: true,
+      isFeatured: false,
+    },
+  ];
+}
+
+function readLocalLivestreams(): LivestreamDto[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LIVESTREAMS_KEY);
+    return raw ? (JSON.parse(raw) as LivestreamDto[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalLivestreams(items: LivestreamDto[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_LIVESTREAMS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore
+  }
+}
+
+function upsertLocalLivestream(item: LivestreamDto): LivestreamDto {
+  const existing = readLocalLivestreams();
+  const idx = existing.findIndex((x) => x.id === item.id);
+  if (idx >= 0) {
+    existing[idx] = { ...existing[idx], ...item };
+  } else {
+    existing.unshift(item);
+  }
+  writeLocalLivestreams(existing);
+  return item;
+}
+
+function readDeletedLivestreamIds(): Set<number> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DELETED_LIVE_IDS_KEY);
+    return new Set(raw ? (JSON.parse(raw) as number[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function addDeletedLivestreamId(id: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    const set = readDeletedLivestreamIds();
+    set.add(id);
+    window.localStorage.setItem(
+      LOCAL_DELETED_LIVE_IDS_KEY,
+      JSON.stringify(Array.from(set))
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalLiveMessages(liveId: number): LivestreamMessageDto[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LIVE_MESSAGES_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, LivestreamMessageDto[]>) : {};
+    return map[String(liveId)] ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalLiveMessages(liveId: number, msgs: LivestreamMessageDto[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LIVE_MESSAGES_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, LivestreamMessageDto[]>) : {};
+    map[String(liveId)] = msgs;
+    window.localStorage.setItem(LOCAL_LIVE_MESSAGES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function removeLocalLiveMessages(liveId: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_LIVE_MESSAGES_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, LivestreamMessageDto[]>;
+    delete map[String(liveId)];
+    window.localStorage.setItem(LOCAL_LIVE_MESSAGES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export const livestreamApi = {
+  getEventStreamUrl(liveId: number, clientId: string): string {
+    return `${API_BASE_URL}/livestreams/${liveId}/events?clientId=${encodeURIComponent(
+      clientId
+    )}`;
+  },
+
+  async listLivestreams(params?: {
+    fandomId?: number | null;
+    fandomName?: string | null;
+    artistId?: number | null;
+    status?: string;
+    visibility?: string;
+    includeHidden?: boolean;
+    keyword?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<LivestreamDto>> {
+    const qs = new URLSearchParams();
+    if (params?.fandomId != null) qs.set("fandomId", String(params.fandomId));
+    if (params?.fandomName) qs.set("fandomName", params.fandomName);
+    if (params?.artistId != null) qs.set("artistId", String(params.artistId));
+    if (params?.status && params.status !== "ALL") qs.set("status", params.status);
+    if (params?.visibility && params.visibility !== "ALL")
+      qs.set("visibility", params.visibility);
+    if (params?.includeHidden) qs.set("includeHidden", "true");
+    if (params?.keyword) qs.set("keyword", params.keyword);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 24));
+
+    let beItems: LivestreamDto[] = [];
+    let backendSucceeded = false;
+    try {
+      const res = await request<PageResponse<LivestreamDto>>(
+        `/livestreams?${qs.toString()}`
+      );
+      beItems = res.items ?? res.content ?? [];
+      backendSucceeded = true;
+    } catch {
+      beItems = [];
+    }
+
+    const deletedIds = readDeletedLivestreamIds();
+    const localItems = readLocalLivestreams();
+    const byId = new Map<number, LivestreamDto>();
+
+    if (!backendSucceeded && beItems.length === 0) {
+      for (const seed of getDefaultSeededLivestreams()) {
+        if (!deletedIds.has(seed.id)) byId.set(seed.id, seed);
+      }
+    }
+    for (const loc of localItems) {
+      if (!deletedIds.has(loc.id)) byId.set(loc.id, loc);
+    }
+    for (const be of beItems) {
+      if (!deletedIds.has(be.id)) {
+        const loc = byId.get(be.id);
+        byId.set(
+          be.id,
+          loc
+            ? {
+                ...be,
+                fandomId: be.fandomId ?? loc.fandomId ?? null,
+                fandomName: be.fandomName ?? loc.fandomName ?? null,
+                visibility: be.visibility ?? loc.visibility ?? "PUBLIC",
+                chatEnabled: be.chatEnabled ?? loc.chatEnabled ?? true,
+                isFeatured: be.isFeatured ?? loc.isFeatured ?? false,
+                status:
+                  loc.status?.toUpperCase() === "ENDED" ? "ENDED" : be.status,
+                provider:
+                  loc.status?.toUpperCase() === "ENDED" && loc.playbackUrl
+                    ? "MP4"
+                    : be.provider,
+                playbackUrl: be.playbackUrl || loc.playbackUrl || null,
+                durationSeconds:
+                  be.durationSeconds || loc.durationSeconds || 0,
+                durationLabel:
+                  loc.status?.toUpperCase() === "ENDED" && loc.durationLabel
+                    ? loc.durationLabel
+                    : be.durationLabel,
+                totalHearts: Math.max(be.totalHearts ?? 0, loc.totalHearts ?? 0),
+                peakViewers: Math.max(be.peakViewers ?? 0, loc.peakViewers ?? 0),
+              }
+            : be
+        );
+      }
+    }
+
+    const statusOrder = (s: string) => {
+      const u = (s || "").toUpperCase();
+      if (u === "LIVE") return 0;
+      if (u === "SCHEDULED") return 1;
+      return 2;
+    };
+
+    const targetFandomId = params?.fandomId ?? null;
+    const targetFandomName = params?.fandomName?.trim().toLowerCase() ?? null;
+    const targetArtistId = params?.artistId ?? null;
+    const includeHidden = Boolean(params?.includeHidden);
+
+    const filtered = Array.from(byId.values())
+      .filter((item) => {
+        if (targetFandomId != null || targetFandomName) {
+          const matchesFandomId =
+            targetFandomId != null &&
+            item.fandomId != null &&
+            item.fandomId === targetFandomId;
+          const matchesFandomName =
+            Boolean(targetFandomName) &&
+            Boolean(item.fandomName) &&
+            item.fandomName!.trim().toLowerCase() === targetFandomName;
+          if (!matchesFandomId && !matchesFandomName) {
+            return false;
+          }
+        }
+        if (targetArtistId != null && item.artistId !== targetArtistId) {
+          return false;
+        }
+        const itemVis = (item.visibility || "PUBLIC").toUpperCase();
+        if (!includeHidden && itemVis === "HIDDEN") {
+          return false;
+        }
+        if (
+          params?.visibility &&
+          params.visibility !== "ALL" &&
+          itemVis !== params.visibility.toUpperCase()
+        ) {
+          return false;
+        }
+        if (
+          params?.status &&
+          params.status !== "ALL" &&
+          item.status.toUpperCase() !== params.status.toUpperCase()
+        ) {
+          return false;
+        }
+        if (params?.keyword) {
+          const kw = params.keyword.toLowerCase();
+          const hit =
+            item.title.toLowerCase().includes(kw) ||
+            (item.description ?? "").toLowerCase().includes(kw) ||
+            item.artistStageName.toLowerCase().includes(kw);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ord = statusOrder(a.status) - statusOrder(b.status);
+        if (ord !== 0) return ord;
+        const feat = (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
+        if (feat !== 0) return feat;
+        return (
+          new Date(b.startedAt || b.scheduledAt || b.createdAt).getTime() -
+          new Date(a.startedAt || a.scheduledAt || a.createdAt).getTime()
+        );
+      });
+
+    return {
+      content: filtered,
+      items: filtered,
+      page: 0,
+      size: filtered.length,
+      totalElements: filtered.length,
+      totalPages: 1,
+      last: true,
+    };
+  },
+
+  async getLivestreamDetail(liveId: number): Promise<LivestreamDto> {
+    const localExisting = readLocalLivestreams().find((x) => x.id === liveId);
+    try {
+      const dto = await request<LivestreamDto>(`/livestreams/${liveId}`);
+      const merged: LivestreamDto = localExisting
+        ? {
+            ...dto,
+            status:
+              localExisting.status?.toUpperCase() === "ENDED"
+                ? "ENDED"
+                : dto.status,
+            provider:
+              localExisting.status?.toUpperCase() === "ENDED" &&
+              localExisting.playbackUrl
+                ? "MP4"
+                : dto.provider,
+            playbackUrl: dto.playbackUrl || localExisting.playbackUrl || null,
+            durationSeconds:
+              dto.durationSeconds || localExisting.durationSeconds || 0,
+            durationLabel:
+              localExisting.status?.toUpperCase() === "ENDED" &&
+              localExisting.durationLabel
+                ? localExisting.durationLabel
+                : dto.durationLabel,
+            totalHearts: Math.max(
+              dto.totalHearts ?? 0,
+              localExisting.totalHearts ?? 0
+            ),
+            peakViewers: Math.max(
+              dto.peakViewers ?? 0,
+              localExisting.peakViewers ?? 0
+            ),
+          }
+        : dto;
+      return upsertLocalLivestream(merged);
+    } catch {
+      const local =
+        readLocalLivestreams().find((x) => x.id === liveId) ??
+        getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      if (!local) {
+        throw new ApiError("Livestream not found", 404);
+      }
+      const bumped: LivestreamDto = {
+        ...local,
+        activeViewers: (local.activeViewers || 0) + 1,
+        peakViewers: Math.max(local.peakViewers || 0, (local.activeViewers || 0) + 1),
+      };
+      return upsertLocalLivestream(bumped);
+    }
+  },
+
+  async sendHearts(liveId: number, count = 1): Promise<LivestreamHeartDto> {
+    const safeCount = Math.max(1, Math.min(count, 50));
+    try {
+      const res = await request<LivestreamHeartDto>(
+        `/livestreams/${liveId}/hearts`,
+        {
+          method: "POST",
+          body: JSON.stringify({ count: safeCount }),
+        }
+      );
+      const local = readLocalLivestreams().find((x) => x.id === liveId);
+      if (local) {
+        upsertLocalLivestream({
+          ...local,
+          totalHearts: Math.max(local.totalHearts + safeCount, res.totalHearts),
+        });
+      }
+      return res;
+    } catch {
+      const local =
+        readLocalLivestreams().find((x) => x.id === liveId) ??
+        getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      const nextHearts = (local?.totalHearts ?? 1000) + safeCount;
+      if (local) {
+        upsertLocalLivestream({ ...local, totalHearts: nextHearts });
+      }
+      return {
+        livestreamId: liveId,
+        addedHearts: safeCount,
+        totalHearts: nextHearts,
+        activeViewers: local?.activeViewers ?? 1,
+        peakViewers: local?.peakViewers ?? 1,
+      };
+    }
+  },
+
+  async getMessages(liveId: number, limit = 80): Promise<LivestreamMessageDto[]> {
+    let beMsgs: LivestreamMessageDto[] = [];
+    try {
+      beMsgs = await request<LivestreamMessageDto[]>(
+        `/livestreams/${liveId}/messages?limit=${limit}`
+      );
+    } catch {
+      beMsgs = [];
+    }
+
+    const localMsgs = readLocalLiveMessages(liveId);
+    const byId = new Map<number, LivestreamMessageDto>();
+    for (const m of localMsgs) byId.set(m.id, m);
+    for (const m of beMsgs) byId.set(m.id, m);
+
+    return Array.from(byId.values()).sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    );
+  },
+
+  async sendMessage(
+    liveId: number,
+    input: { content: string; pin?: boolean }
+  ): Promise<LivestreamMessageDto> {
+    try {
+      const created = await request<LivestreamMessageDto>(
+        `/livestreams/${liveId}/messages`,
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      );
+      const current = readLocalLiveMessages(liveId);
+      const next = created.pinned
+        ? [...current.map((m) => ({ ...m, pinned: false })), created]
+        : [...current, created];
+      writeLocalLiveMessages(liveId, next);
+      return created;
+    } catch {
+      const user = getCurrentStoredUserSummary();
+      const isArt = user.role?.toUpperCase() === "ARTIST";
+      const shouldPin = isArt || Boolean(input.pin);
+      const current = readLocalLiveMessages(liveId);
+
+      const fallbackMsg: LivestreamMessageDto = {
+        id: Date.now(),
+        livestreamId: liveId,
+        userId: user.id,
+        authorName: user.name || "Weverse Fan",
+        authorAvatar: user.avatar ?? null,
+        authorRole: user.role || "FAN",
+        artistMessage: isArt,
+        pinned: shouldPin,
+        content: input.content.trim(),
+        createdAt: new Date().toISOString(),
+      };
+
+      const updatedList = shouldPin
+        ? [...current.map((m) => ({ ...m, pinned: false })), fallbackMsg]
+        : [...current, fallbackMsg];
+      writeLocalLiveMessages(liveId, updatedList);
+      return fallbackMsg;
+    }
+  },
+
+  async deleteMessage(liveId: number, messageId: number): Promise<void> {
+    const remaining = readLocalLiveMessages(liveId).filter(
+      (m) => m.id !== messageId
+    );
+    writeLocalLiveMessages(liveId, remaining);
+    try {
+      await request<void>(`/livestreams/${liveId}/messages/${messageId}`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Removed locally
+    }
+  },
+
+  async createLivestream(input: CreateLivestreamInput): Promise<LivestreamDto> {
+    try {
+      const created = await request<LivestreamDto>("/artists/me/livestreams", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return upsertLocalLivestream(created);
+    } catch {
+      const user = getCurrentStoredUserSummary();
+      const nowIso = new Date().toISOString();
+      const isLive = (input.status || "LIVE").toUpperCase() === "LIVE";
+      const newId = Date.now();
+      let pinned: LivestreamMessageDto | null = null;
+      if (input.initialPinnedMessage?.trim()) {
+        pinned = {
+          id: newId + 1,
+          livestreamId: newId,
+          userId: user.id,
+          authorName: input.artistStageName || user.name || "Official Artist",
+          authorAvatar: input.artistAvatar ?? user.avatar ?? null,
+          authorRole: "ARTIST",
+          artistMessage: true,
+          pinned: true,
+          content: input.initialPinnedMessage.trim(),
+          createdAt: nowIso,
+        };
+        writeLocalLiveMessages(newId, [pinned]);
+      }
+
+      const fallbackLive: LivestreamDto = {
+        id: newId,
+        fandomId: input.fandomId ?? 1,
+        fandomName: input.fandomName ?? "ILLIT",
+        artistId: input.artistId ?? user.id,
+        artistStageName: input.artistStageName || user.name || "YUNAH",
+        artistAvatar:
+          input.artistAvatar ??
+          user.avatar ??
+          "/sites/weverse/artists/hyolyn-logo.webp",
+        companyName: "BELIFT LAB",
+        title: input.title.trim(),
+        description: input.description ?? null,
+        coverImageUrl:
+          input.coverImageUrl || "/sites/weverse/hero/slide-15.webp",
+        provider: (input.provider || "WEBCAM").toUpperCase(),
+        providerChannelId: input.providerChannelId || `room-${newId}`,
+        playbackUrl: input.playbackUrl ?? null,
+        status: isLive ? "LIVE" : "SCHEDULED",
+        scheduledAt: input.scheduledAt ?? nowIso,
+        startedAt: isLive ? nowIso : null,
+        endedAt: null,
+        createdAt: nowIso,
+        durationSeconds: 0,
+        durationLabel: isLive ? "00:01" : "UPCOMING",
+        serverElapsedSeconds: 0,
+        activeViewers: isLive ? 1 : 0,
+        peakViewers: isLive ? 1 : 0,
+        totalHearts: 0,
+        totalMessages: pinned ? 1 : 0,
+        pinnedMessage: pinned,
+        visibility: "PUBLIC",
+        chatEnabled: true,
+        isFeatured: false,
+      };
+      return upsertLocalLivestream(fallbackLive);
+    }
+  },
+
+  async updateLivestream(
+    liveId: number,
+    input: UpdateLivestreamInput
+  ): Promise<LivestreamDto> {
+    try {
+      const updated = await request<LivestreamDto>(
+        `/artists/me/livestreams/${liveId}`,
+        {
+          method: "PUT",
+          body: JSON.stringify(input),
+        }
+      );
+      if (input.isFeatured && updated.fandomId != null) {
+        const current = readLocalLivestreams();
+        writeLocalLivestreams(
+          current.map((item) =>
+            item.fandomId === updated.fandomId && item.id !== updated.id
+              ? { ...item, isFeatured: false }
+              : item
+          )
+        );
+      }
+      return upsertLocalLivestream(updated);
+    } catch {
+      const existing =
+        readLocalLivestreams().find((x) => x.id === liveId) ??
+        getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      if (!existing) {
+        throw new ApiError("Livestream not found", 404);
+      }
+      if (input.isFeatured && existing.fandomId != null) {
+        const current = readLocalLivestreams();
+        writeLocalLivestreams(
+          current.map((item) =>
+            item.fandomId === existing.fandomId && item.id !== existing.id
+              ? { ...item, isFeatured: false }
+              : item
+          )
+        );
+      }
+      const next: LivestreamDto = {
+        ...existing,
+        title: input.title !== undefined ? input.title.trim() : existing.title,
+        description:
+          input.description !== undefined
+            ? (input.description ?? "").trim() || null
+            : existing.description,
+        coverImageUrl:
+          input.coverImageUrl != null && input.coverImageUrl.trim()
+            ? input.coverImageUrl.trim()
+            : existing.coverImageUrl,
+        playbackUrl:
+          input.playbackUrl != null && input.playbackUrl.trim()
+            ? input.playbackUrl.trim()
+            : existing.playbackUrl,
+        provider:
+          input.provider !== undefined
+            ? input.provider.toUpperCase()
+            : input.playbackUrl &&
+                existing.status?.toUpperCase() === "ENDED" &&
+                existing.provider?.toUpperCase() === "WEBCAM"
+              ? "MP4"
+              : existing.provider,
+        scheduledAt:
+          input.scheduledAt !== undefined
+            ? input.scheduledAt
+            : existing.scheduledAt,
+        visibility: input.visibility ?? existing.visibility ?? "PUBLIC",
+        chatEnabled:
+          input.chatEnabled !== undefined
+            ? input.chatEnabled
+            : existing.chatEnabled ?? true,
+        isFeatured:
+          input.isFeatured !== undefined
+            ? input.isFeatured
+            : existing.isFeatured ?? false,
+        updatedAt: new Date().toISOString(),
+      };
+      return upsertLocalLivestream(next);
+    }
+  },
+
+  async unpinMessage(liveId: number): Promise<void> {
+    const msgs = readLocalLiveMessages(liveId).map((m) => ({
+      ...m,
+      pinned: false,
+    }));
+    writeLocalLiveMessages(liveId, msgs);
+    const localLive = readLocalLivestreams().find((x) => x.id === liveId);
+    if (localLive) {
+      upsertLocalLivestream({ ...localLive, pinnedMessage: null });
+    }
+    try {
+      await request<void>(`/livestreams/${liveId}/pin`, {
+        method: "DELETE",
+      });
+    } catch {
+      // Unpinned locally
+    }
+  },
+
+  async getMyDashboard(params?: {
+    artistId?: number;
+    status?: string;
+    visibility?: string;
+    keyword?: string;
+    page?: number;
+    size?: number;
+  }): Promise<ArtistLivestreamDashboardDto> {
+    const qs = new URLSearchParams();
+    if (params?.artistId != null) qs.set("artistId", String(params.artistId));
+    if (params?.status && params.status !== "ALL") qs.set("status", params.status);
+    if (params?.visibility && params.visibility !== "ALL")
+      qs.set("visibility", params.visibility);
+    if (params?.keyword) qs.set("keyword", params.keyword);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 30));
+
+    try {
+      return await request<ArtistLivestreamDashboardDto>(
+        `/artists/me/livestreams?${qs.toString()}`
+      );
+    } catch {
+      const currentUser = getCurrentStoredUserSummary();
+      const targetArtistId = params?.artistId ?? currentUser.id;
+      const all = await this.listLivestreams({
+        artistId: targetArtistId,
+        includeHidden: true,
+        size: 100,
+      });
+      const filtered = await this.listLivestreams({
+        artistId: targetArtistId,
+        status: params?.status,
+        visibility: params?.visibility,
+        includeHidden: true,
+        keyword: params?.keyword,
+        size: params?.size ?? 30,
+      });
+      const allItems = all.items;
+      return {
+        totalBroadcasts: allItems.length,
+        liveCount: allItems.filter((x) => x.status?.toUpperCase() === "LIVE")
+          .length,
+        scheduledCount: allItems.filter(
+          (x) => x.status?.toUpperCase() === "SCHEDULED"
+        ).length,
+        replayCount: allItems.filter((x) => x.status?.toUpperCase() === "ENDED")
+          .length,
+        hiddenCount: allItems.filter(
+          (x) => (x.visibility || "PUBLIC").toUpperCase() === "HIDDEN"
+        ).length,
+        totalViews: allItems.reduce((acc, x) => acc + (x.peakViewers || 0), 0),
+        totalHearts: allItems.reduce((acc, x) => acc + (x.totalHearts || 0), 0),
+        totalMessages: allItems.reduce(
+          (acc, x) => acc + (x.totalMessages || 0),
+          0
+        ),
+        items: filtered,
+      };
+    }
+  },
+
+  async listForAdmin(params?: {
+    fandomId?: number | null;
+    fandomName?: string | null;
+    artistId?: number | null;
+    status?: string;
+    visibility?: string;
+    keyword?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<LivestreamDto>> {
+    const qs = new URLSearchParams();
+    if (params?.fandomId != null) qs.set("fandomId", String(params.fandomId));
+    if (params?.fandomName) qs.set("fandomName", params.fandomName);
+    if (params?.artistId != null) qs.set("artistId", String(params.artistId));
+    if (params?.status && params.status !== "ALL") qs.set("status", params.status);
+    if (params?.visibility && params.visibility !== "ALL")
+      qs.set("visibility", params.visibility);
+    if (params?.keyword) qs.set("keyword", params.keyword);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 40));
+
+    try {
+      return await request<PageResponse<LivestreamDto>>(
+        `/admin/livestreams?${qs.toString()}`
+      );
+    } catch {
+      return this.listLivestreams({
+        ...params,
+        includeHidden: true,
+      });
+    }
+  },
+
+  async moderateByAdmin(
+    liveId: number,
+    input: AdminLivestreamModerationInput
+  ): Promise<LivestreamDto> {
+    try {
+      const updated = await request<LivestreamDto>(
+        `/admin/livestreams/${liveId}/moderation`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        }
+      );
+      return upsertLocalLivestream(updated);
+    } catch {
+      const existing =
+        readLocalLivestreams().find((x) => x.id === liveId) ??
+        getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      if (!existing) {
+        throw new ApiError("Livestream not found", 404);
+      }
+      const nowIso = new Date().toISOString();
+      const forceEnd =
+        Boolean(input.forceEnd) && existing.status?.toUpperCase() === "LIVE";
+      const next: LivestreamDto = {
+        ...existing,
+        status: forceEnd ? "ENDED" : existing.status,
+        endedAt: forceEnd ? nowIso : existing.endedAt,
+        visibility: input.visibility ?? existing.visibility ?? "PUBLIC",
+        chatEnabled:
+          input.chatEnabled !== undefined
+            ? input.chatEnabled
+            : existing.chatEnabled ?? true,
+        updatedAt: nowIso,
+      };
+      return upsertLocalLivestream(next);
+    }
+  },
+
+  async updateStatus(
+    liveId: number,
+    input: UpdateLivestreamStatusInput
+  ): Promise<LivestreamDto> {
+    try {
+      const updated = await request<LivestreamDto>(
+        `/artists/me/livestreams/${liveId}/status`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        }
+      );
+      return upsertLocalLivestream(updated);
+    } catch {
+      const existing =
+        readLocalLivestreams().find((x) => x.id === liveId) ??
+        getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      const nowIso = new Date().toISOString();
+      const dur = input.durationSeconds ?? existing?.durationSeconds ?? 1200;
+      const mins = Math.floor(dur / 60);
+      const secs = dur % 60;
+      const durLabel =
+        input.status === "LIVE"
+          ? "00:01"
+          : input.status === "SCHEDULED"
+            ? "UPCOMING"
+            : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+      const next: LivestreamDto = {
+        ...(existing ?? getDefaultSeededLivestreams()[0]),
+        id: liveId,
+        status: input.status,
+        playbackUrl: input.playbackUrl ?? existing?.playbackUrl ?? null,
+        coverImageUrl: input.coverImageUrl ?? existing?.coverImageUrl ?? null,
+        provider:
+          input.status === "ENDED" && input.playbackUrl
+            ? "MP4"
+            : existing?.provider ?? "MP4",
+        startedAt:
+          input.status === "LIVE"
+            ? existing?.startedAt ?? nowIso
+            : existing?.startedAt ?? nowIso,
+        endedAt: input.status === "ENDED" ? nowIso : null,
+        durationSeconds: dur,
+        durationLabel: durLabel,
+      };
+      return upsertLocalLivestream(next);
+    }
+  },
+
+  async relaySignal(liveId: number, signal: WebRtcSignalInput): Promise<void> {
+    try {
+      await request<void>(`/livestreams/${liveId}/signal`, {
+        method: "POST",
+        body: JSON.stringify(signal),
+      });
+    } catch {
+      // Ignore signaling error if offline
+    }
+  },
+
+  async deleteLivestream(liveId: number, asAdmin = false): Promise<void> {
+    addDeletedLivestreamId(liveId);
+    const remaining = readLocalLivestreams().filter((x) => x.id !== liveId);
+    writeLocalLivestreams(remaining);
+    removeLocalLiveMessages(liveId);
+    await deleteVodBlobFromIdb(liveId);
+    try {
+      await request<void>(
+        asAdmin
+          ? `/admin/livestreams/${liveId}`
+          : `/artists/me/livestreams/${liveId}`,
+        {
+          method: "DELETE",
+        }
+      );
+    } catch {
+      // Removed locally
     }
   },
 };

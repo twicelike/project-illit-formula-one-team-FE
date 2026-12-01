@@ -6,8 +6,10 @@ import {
   adminApi,
   eventApi,
   getStoredTokens,
+  livestreamApi,
   postApi,
   resolveSlugForFandomName,
+  type AdminLivestreamModerationInput,
   type ArtistProfileDto,
   type CompanyDto,
   type EventApplicationDto,
@@ -17,6 +19,7 @@ import {
   type FandomSummaryDto,
   type FanLetterDto,
   type LetterTemplateDto,
+  type LivestreamDto,
   type PostDto,
   type UserProfileDto,
   fandomApi,
@@ -42,7 +45,7 @@ type AdminMainTab =
   | "events"
   | "moderation";
 
-type ModerationSubTab = "posts" | "users" | "fan-letters";
+type ModerationSubTab = "posts" | "users" | "fan-letters" | "livestreams";
 
 function formatDateTime(iso?: string | null): string {
   if (!iso) return "Just now";
@@ -173,6 +176,15 @@ export function AdminConsoleClient() {
   const [adminLetters, setAdminLetters] = useState<FanLetterDto[]>([]);
   const [letterArtistFilter, setLetterArtistFilter] = useState<number | "">("");
   const [letterStatusFilter, setLetterStatusFilter] = useState<string>("");
+
+  const [adminLivestreams, setAdminLivestreams] = useState<LivestreamDto[]>([]);
+  const [liveFandomFilter, setLiveFandomFilter] = useState<number | "">("");
+  const [liveStatusFilter, setLiveStatusFilter] = useState<string>("");
+  const [liveVisibilityFilter, setLiveVisibilityFilter] = useState<string>("");
+  const [liveKeywordFilter, setLiveKeywordFilter] = useState<string>("");
+  const [confirmDeleteLive, setConfirmDeleteLive] =
+    useState<LivestreamDto | null>(null);
+  const [deletingAdminLive, setDeletingAdminLive] = useState(false);
 
   // ==================== 6. EVENTS & TICKET APPLICATIONS STATE ====================
   const [adminEvents, setAdminEvents] = useState<EventDto[]>([]);
@@ -307,7 +319,7 @@ export function AdminConsoleClient() {
   const loadModerationData = useCallback(async () => {
     if (!isAdmin || !getStoredTokens()?.accessToken) return;
     try {
-      const [uPage, pPage, lPage] = await Promise.all([
+      const [uPage, pPage, lPage, livePage] = await Promise.all([
         adminApi
           .listUsers({
             role: userRoleFilter || undefined,
@@ -332,11 +344,23 @@ export function AdminConsoleClient() {
             size: 60,
           })
           .catch(() => null),
+        livestreamApi
+          .listForAdmin({
+            fandomId:
+              liveFandomFilter !== "" ? Number(liveFandomFilter) : undefined,
+            status: liveStatusFilter || undefined,
+            visibility: liveVisibilityFilter || undefined,
+            keyword: liveKeywordFilter.trim() || undefined,
+            size: 60,
+          })
+          .catch(() => null),
       ]);
 
       if (uPage) setAdminUsers(uPage.items ?? uPage.content ?? []);
       if (pPage) setAdminPosts(pPage.items ?? pPage.content ?? []);
       if (lPage) setAdminLetters(lPage.items ?? lPage.content ?? []);
+      if (livePage)
+        setAdminLivestreams(livePage.items ?? livePage.content ?? []);
     } catch {
       // Ignore
     }
@@ -347,11 +371,53 @@ export function AdminConsoleClient() {
     postStatusFilter,
     letterArtistFilter,
     letterStatusFilter,
+    liveFandomFilter,
+    liveStatusFilter,
+    liveVisibilityFilter,
+    liveKeywordFilter,
   ]);
 
   useEffect(() => {
     void loadModerationData();
   }, [loadModerationData]);
+
+  const handleAdminModerateLive = async (
+    live: LivestreamDto,
+    patch: AdminLivestreamModerationInput,
+    successMsg: string
+  ) => {
+    try {
+      const updated = await livestreamApi.moderateByAdmin(live.id, patch);
+      setAdminLivestreams((prev) =>
+        prev.map((x) => (x.id === updated.id ? updated : x))
+      );
+      showToast(successMsg);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not moderate livestream"
+      );
+    }
+  };
+
+  const handleAdminConfirmDeleteLive = async () => {
+    if (!confirmDeleteLive) return;
+    setDeletingAdminLive(true);
+    try {
+      await livestreamApi.deleteLivestream(confirmDeleteLive.id, true);
+      const deletedTitle = confirmDeleteLive.title;
+      setAdminLivestreams((prev) =>
+        prev.filter((x) => x.id !== confirmDeleteLive.id)
+      );
+      setConfirmDeleteLive(null);
+      showToast(`Deleted livestream "${deletedTitle}".`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not delete livestream"
+      );
+    } finally {
+      setDeletingAdminLive(false);
+    }
+  };
 
   // Load events & ticket applications for Admin
   const loadEventsAndTicketsForAdmin = useCallback(async () => {
@@ -979,7 +1045,7 @@ export function AdminConsoleClient() {
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
           </Link>
           <span className="rounded-full bg-[#121c2e] px-[12px] py-[4px] text-[11px] font-extrabold text-[#00cbd5] max-[600px]:hidden">
-            🛡️ ADMIN &amp; MODERATION CONSOLE
+            ADMIN &amp; MODERATION CONSOLE
           </span>
         </div>
 
@@ -988,13 +1054,13 @@ export function AdminConsoleClient() {
             href="/"
             className="rounded-full bg-[#f2f4f8] px-[14px] py-[7px] text-[12px] font-bold text-[#222222] no-underline hover:bg-[#e5e8ef]"
           >
-            🏠 Discover Home
+            Discover Home
           </Link>
           <Link
             href="/profile"
             className="rounded-full bg-[#f2f4f8] px-[14px] py-[7px] text-[12px] font-bold text-[#222222] no-underline hover:bg-[#e5e8ef]"
           >
-            👤 My Profile
+            My Profile
           </Link>
           <button
             type="button"
@@ -1022,10 +1088,7 @@ export function AdminConsoleClient() {
       <main className="mx-auto max-w-[1380px] px-[24px] pb-[80px] pt-[80px] max-[673px]:px-[14px]">
         {!isAdmin ? (
           <section className="mx-auto mt-[32px] max-w-[560px] rounded-[22px] border border-black/[0.06] bg-white p-[40px] text-center shadow-sm">
-            <span className="inline-flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#121c2e] text-[24px] text-[#00cbd5]">
-              🛡️
-            </span>
-            <h1 className="m-0 mt-[16px] text-[22px] font-extrabold text-black">
+            <h1 className="m-0 text-[22px] font-extrabold text-black">
               Administrator Access Only
             </h1>
             <p className="mx-auto mb-0 mt-[8px] max-w-[440px] text-[14px] leading-[21px] text-[#666666]">
@@ -1148,10 +1211,12 @@ export function AdminConsoleClient() {
                   className="rounded-[14px] bg-[#1d2b44] p-[14px] text-left transition-colors hover:bg-[#253655]"
                 >
                   <strong className="block text-[22px] font-extrabold text-[#e9687e]">
-                    {adminPosts.length + adminLetters.length}
+                    {adminPosts.length +
+                      adminLetters.length +
+                      adminLivestreams.length}
                   </strong>
                   <span className="text-[12px] font-semibold text-white/85">
-                    Moderated Posts &amp; Letters
+                    Moderated Content &amp; Streams
                   </span>
                 </button>
               </div>
@@ -1162,27 +1227,27 @@ export function AdminConsoleClient() {
                   [
                     {
                       id: "communities",
-                      label: `🏛️ Communities & Roster (${fandoms.length})`,
+                      label: `Communities & Roster (${fandoms.length})`,
                     },
                     {
                       id: "artists",
-                      label: `🎤 Artist Provisioning (${artists.length})`,
+                      label: `Artist Provisioning (${artists.length})`,
                     },
                     {
                       id: "companies",
-                      label: `🏢 Entertainment Agencies (${companies.length})`,
+                      label: `Entertainment Agencies (${companies.length})`,
                     },
                     {
                       id: "templates",
-                      label: `💌 Fan Letter Templates (${templates.length})`,
+                      label: `Fan Letter Templates (${templates.length})`,
                     },
                     {
                       id: "events",
-                      label: `🎟️ Events & Ticket Lottery (${adminEvents.length})`,
+                      label: `Events & Ticket Lottery (${adminEvents.length})`,
                     },
                     {
                       id: "moderation",
-                      label: `🛡️ Content & User Moderation`,
+                      label: `Content & User Moderation`,
                     },
                   ] as const
                 ).map((t) => (
@@ -1212,8 +1277,8 @@ export function AdminConsoleClient() {
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <h2 className="m-0 text-[17px] font-extrabold text-black">
                     {editingFandom
-                      ? `✏️ Edit Community: ${editingFandom.name}`
-                      : "➕ Create Official Community"}
+                      ? `Edit Community: ${editingFandom.name}`
+                      : "Create Official Community"}
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Launch a new artist community hub or update community
@@ -1351,7 +1416,7 @@ export function AdminConsoleClient() {
                     <div className="flex flex-wrap items-center justify-between gap-[12px]">
                       <div>
                         <h2 className="m-0 text-[18px] font-extrabold text-black">
-                          🏛️ Official Communities ({fandoms.length})
+                          Official Communities ({fandoms.length})
                         </h2>
                         <span className="text-[12px] text-[#666666]">
                           Click &ldquo;Manage Artists &amp; Members&rdquo; on
@@ -1476,7 +1541,7 @@ export function AdminConsoleClient() {
                                 onClick={() => void openFandomRosterManager(f)}
                                 className="rounded-full bg-[#121c2e] px-[12px] py-[5px] text-[11px] font-extrabold text-white hover:bg-[#1e2e4a]"
                               >
-                                👥 Manage Artists &amp; Members
+                                Manage Artists &amp; Members
                               </button>
 
                               <div className="flex items-center gap-[6px]">
@@ -1530,7 +1595,7 @@ export function AdminConsoleClient() {
                     OFFICIAL IDOL ONBOARDING
                   </span>
                   <h2 className="m-0 mt-[6px] text-[18px] font-extrabold text-black">
-                    🎤 Provision New Artist Account
+                    Provision New Artist Account
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Create a verified Weverse Artist account and optionally
@@ -1690,7 +1755,7 @@ export function AdminConsoleClient() {
                     >
                       {creatingArtist
                         ? "Provisioning Artist Account..."
-                        : "✨ Create Official Artist Account"}
+                        : "Create Official Artist Account"}
                     </button>
                   </form>
                 </section>
@@ -1700,7 +1765,7 @@ export function AdminConsoleClient() {
                   <div className="flex flex-wrap items-center justify-between gap-[12px]">
                     <div>
                       <h2 className="m-0 text-[18px] font-extrabold text-black">
-                        🎤 Official Artists Directory ({artists.length})
+                        Official Artists Directory ({artists.length})
                       </h2>
                       <span className="text-[12px] text-[#666666]">
                         Verified idol accounts across all Weverse agencies
@@ -1807,8 +1872,8 @@ export function AdminConsoleClient() {
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <h2 className="m-0 text-[17px] font-extrabold text-black">
                     {editingCompany
-                      ? `✏️ Edit Agency: ${editingCompany.name}`
-                      : "➕ Register Entertainment Agency"}
+                      ? `Edit Agency: ${editingCompany.name}`
+                      : "Register Entertainment Agency"}
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Manage official record labels and entertainment companies
@@ -1889,7 +1954,7 @@ export function AdminConsoleClient() {
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-[12px]">
                     <h2 className="m-0 text-[18px] font-extrabold text-black">
-                      🏢 Partnered Entertainment Agencies (
+                      Partnered Entertainment Agencies (
                       {filteredCompanies.length})
                     </h2>
                     <input
@@ -1953,8 +2018,8 @@ export function AdminConsoleClient() {
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <h2 className="m-0 text-[17px] font-extrabold text-black">
                     {editingTemplate
-                      ? `✏️ Edit Paper Template #${editingTemplate.id}`
-                      : "➕ Create Fan Letter Paper Template"}
+                      ? `Edit Paper Template #${editingTemplate.id}`
+                      : "Create Fan Letter Paper Template"}
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Design background stationery templates for fans sending
@@ -2048,7 +2113,7 @@ export function AdminConsoleClient() {
                 {/* Templates Gallery */}
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <h2 className="m-0 text-[18px] font-extrabold text-black">
-                    💌 Fan Letter Stationery Templates ({templates.length})
+                    Fan Letter Stationery Templates ({templates.length})
                   </h2>
                   <div className="mt-[16px] grid grid-cols-3 gap-[14px] max-[860px]:grid-cols-2 max-[540px]:grid-cols-1">
                     {templates.map((tpl) => (
@@ -2083,7 +2148,7 @@ export function AdminConsoleClient() {
                             }`}
                           >
                             {tpl.isPremium
-                              ? `💎 ${tpl.price} Jelly`
+                              ? `${tpl.price} Jelly`
                               : "FREE"}
                           </span>
                         </div>
@@ -2136,8 +2201,8 @@ export function AdminConsoleClient() {
                 <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                   <h2 className="m-0 text-[17px] font-extrabold text-black">
                     {editingEvent
-                      ? `✏️ Edit Event #${editingEvent.id}`
-                      : "➕ Publish Official Notice or Event"}
+                      ? `Edit Event #${editingEvent.id}`
+                      : "Publish Official Notice or Event"}
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Create community announcements, fan sign lotteries, concert
@@ -2162,11 +2227,11 @@ export function AdminConsoleClient() {
                         className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] font-semibold text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                       >
                         <option value="">
-                          🌐 Global Platform Notice (All Communities)
+                          Global Platform Notice (All Communities)
                         </option>
                         {fandoms.map((f) => (
                           <option key={f.id} value={f.id}>
-                            🏛️ {f.name} ({f.company?.name || "Weverse"})
+                            {f.name} ({f.company?.name || "Weverse"})
                           </option>
                         ))}
                       </select>
@@ -2182,10 +2247,10 @@ export function AdminConsoleClient() {
                           onChange={(e) => setEvType(e.target.value)}
                           className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none"
                         >
-                          <option value="NOTICE">📢 Notice</option>
-                          <option value="FANSIGN">✍️ Fan Sign</option>
-                          <option value="CONCERT">🎤 Concert</option>
-                          <option value="GIVEAWAY">🎁 Giveaway</option>
+                          <option value="NOTICE">Notice</option>
+                          <option value="FANSIGN">Fan Sign</option>
+                          <option value="CONCERT">Concert</option>
+                          <option value="GIVEAWAY">Giveaway</option>
                         </select>
                       </div>
                       <div>
@@ -2311,7 +2376,7 @@ export function AdminConsoleClient() {
                   <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
                     <div className="flex flex-wrap items-center justify-between gap-[12px]">
                       <h2 className="m-0 text-[18px] font-extrabold text-black">
-                        📢 Published Events &amp; Notices ({adminEvents.length})
+                        Published Events &amp; Notices ({adminEvents.length})
                       </h2>
                       <select
                         value={eventFandomFilter}
@@ -2325,7 +2390,7 @@ export function AdminConsoleClient() {
                         <option value="">All Communities &amp; Global</option>
                         {fandoms.map((f) => (
                           <option key={f.id} value={f.id}>
-                            🏛️ {f.name}
+                            {f.name}
                           </option>
                         ))}
                       </select>
@@ -2351,11 +2416,11 @@ export function AdminConsoleClient() {
                                     href={`/${commSlug}`}
                                     className="rounded-full bg-[#121c2e] px-[9px] py-[2px] text-[10px] font-extrabold text-[#00cbd5] no-underline hover:opacity-90"
                                   >
-                                    🏛️ {ev.fandomName}
+                                    {ev.fandomName}
                                   </Link>
                                 ) : (
                                   <span className="rounded-full bg-[#ebedf2] px-[9px] py-[2px] text-[10px] font-bold text-[#484848]">
-                                    🌐 Global (All Communities)
+                                    Global (All Communities)
                                   </span>
                                 )}
                                 <Link
@@ -2382,14 +2447,14 @@ export function AdminConsoleClient() {
                                   href={`/${commSlug}?tab=Notice`}
                                   className="rounded-full bg-[#dffafb] px-[10px] py-[5px] text-[11px] font-extrabold text-[#008b94] no-underline hover:bg-[#c8f5f7]"
                                 >
-                                  📢 View in {ev.fandomName} Notice →
+                                  View in {ev.fandomName} Notice →
                                 </Link>
                               ) : (
                                 <Link
                                   href={`/notice/${ev.id}`}
                                   className="rounded-full bg-[#dffafb] px-[10px] py-[5px] text-[11px] font-extrabold text-[#008b94] no-underline hover:bg-[#c8f5f7]"
                                 >
-                                  📢 View Notice Detail →
+                                  View Notice Detail →
                                 </Link>
                               )}
                               <button
@@ -2397,7 +2462,7 @@ export function AdminConsoleClient() {
                                 onClick={() => setTicketEventFilter(ev.id)}
                                 className="rounded-full bg-[#121c2e] px-[10px] py-[5px] text-[11px] font-bold text-[#00cbd5]"
                               >
-                                🎟️ View Tickets ({ev.registeredCount})
+                                View Tickets ({ev.registeredCount})
                               </button>
                               <button
                                 type="button"
@@ -2432,7 +2497,7 @@ export function AdminConsoleClient() {
                     <div className="flex flex-wrap items-center justify-between gap-[12px]">
                       <div>
                         <h3 className="m-0 text-[17px] font-extrabold text-black">
-                          🎟️ Event Ticket Applications ({adminTickets.length})
+                          Event Ticket Applications ({adminTickets.length})
                         </h3>
                         <span className="text-[12px] text-[#666666]">
                           Approve or reject fan event registrations
@@ -2564,7 +2629,7 @@ export function AdminConsoleClient() {
                           : "bg-[#f2f4f8] text-[#484848]"
                       }`}
                     >
-                      📝 Community Posts Moderation ({adminPosts.length})
+                      Community Posts Moderation ({adminPosts.length})
                     </button>
                     <button
                       type="button"
@@ -2575,7 +2640,7 @@ export function AdminConsoleClient() {
                           : "bg-[#f2f4f8] text-[#484848]"
                       }`}
                     >
-                      👥 User Accounts &amp; Access ({adminUsers.length})
+                      User Accounts &amp; Access ({adminUsers.length})
                     </button>
                     <button
                       type="button"
@@ -2586,7 +2651,18 @@ export function AdminConsoleClient() {
                           : "bg-[#f2f4f8] text-[#484848]"
                       }`}
                     >
-                      💌 Fan Letters Moderation ({adminLetters.length})
+                      Fan Letters Moderation ({adminLetters.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModerationTab("livestreams")}
+                      className={`rounded-full px-[16px] py-[8px] text-[13px] font-extrabold ${
+                        moderationTab === "livestreams"
+                          ? "bg-black text-white"
+                          : "bg-[#f2f4f8] text-[#484848]"
+                      }`}
+                    >
+                      Livestreams &amp; VOD ({adminLivestreams.length})
                     </button>
                   </div>
 
@@ -2733,8 +2809,8 @@ export function AdminConsoleClient() {
                               </p>
 
                               <div className="mt-[8px] flex items-center gap-[14px] text-[11px] font-semibold text-[#666666]">
-                                <span>❤️ {post.totalReactions} likes</span>
-                                <span>💬 {post.totalComments} comments</span>
+                                <span>{post.totalReactions} likes</span>
+                                <span>{post.totalComments} comments</span>
                               </div>
                             </div>
 
@@ -2750,7 +2826,7 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#00cbd5] px-[12px] py-[6px] text-[11px] font-extrabold text-white hover:bg-[#00b8c1]"
                                 >
-                                  ✓ Restore / Publish
+                                  Restore / Publish
                                 </button>
                               )}
                               {post.status !== "HIDDEN" && (
@@ -2761,7 +2837,7 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#fff3e0] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d97706] hover:bg-[#ffe4b5]"
                                 >
-                                  👁️‍🗨️ Hide Post
+                                  Hide Post
                                 </button>
                               )}
                               {post.status !== "DELETED" && (
@@ -2772,7 +2848,7 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#fff2f2] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d63333] hover:bg-[#ffe0e0]"
                                 >
-                                  🗑️ Mark Deleted
+                                  Mark Deleted
                                 </button>
                               )}
                             </div>
@@ -2853,7 +2929,7 @@ export function AdminConsoleClient() {
                                     : "bg-[#00cbd5] text-white hover:bg-[#00b8c1]"
                                 }`}
                               >
-                                {active ? "🚫 Suspend User" : "✓ Reactivate"}
+                                {active ? "Suspend User" : "Reactivate"}
                               </button>
                             )}
                           </div>
@@ -2887,8 +2963,8 @@ export function AdminConsoleClient() {
                                 </span>
                                 <span className="rounded-[4px] bg-white px-[6px] py-[1px] text-[10px] font-bold text-[#484848]">
                                   {letter.isPublic
-                                    ? "🌐 Public Wall"
-                                    : "🔒 Private"}
+                                    ? "Public Wall"
+                                    : "Private"}
                                 </span>
                                 <span
                                   className={`rounded-full px-[9px] py-[2px] text-[10px] font-extrabold ${
@@ -2923,7 +2999,7 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#00cbd5] px-[12px] py-[6px] text-[11px] font-extrabold text-white"
                                 >
-                                  ✓ Restore
+                                  Restore
                                 </button>
                               )}
                               {letter.status !== "HIDDEN" && (
@@ -2937,7 +3013,7 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#fff3e0] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d97706]"
                                 >
-                                  👁️‍🗨️ Hide Letter
+                                  Hide Letter
                                 </button>
                               )}
                               {letter.status !== "DELETED" && (
@@ -2951,12 +3027,218 @@ export function AdminConsoleClient() {
                                   }
                                   className="rounded-full bg-[#fff2f2] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d63333]"
                                 >
-                                  🗑️ Mark Deleted
+                                  Mark Deleted
                                 </button>
                               )}
                             </div>
                           </div>
                         ))
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {moderationTab === "livestreams" && (
+                  <section className="rounded-[18px] border border-black/[0.06] bg-white p-[22px] shadow-sm">
+                    <div className="mb-[16px] flex flex-wrap items-center gap-[8px]">
+                      <select
+                        value={liveFandomFilter}
+                        onChange={(e) =>
+                          setLiveFandomFilter(
+                            e.target.value ? Number(e.target.value) : ""
+                          )
+                        }
+                        className="h-[36px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                      >
+                        <option value="">All Communities</option>
+                        {fandoms.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={liveStatusFilter}
+                        onChange={(e) => setLiveStatusFilter(e.target.value)}
+                        className="h-[36px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="LIVE">LIVE</option>
+                        <option value="SCHEDULED">Scheduled</option>
+                        <option value="ENDED">VOD Replay (Ended)</option>
+                      </select>
+                      <select
+                        value={liveVisibilityFilter}
+                        onChange={(e) =>
+                          setLiveVisibilityFilter(e.target.value)
+                        }
+                        className="h-[36px] rounded-full border border-black/15 bg-white px-[12px] text-[12px] font-semibold text-black outline-none"
+                      >
+                        <option value="">All Visibility</option>
+                        <option value="PUBLIC">PUBLIC</option>
+                        <option value="HIDDEN">HIDDEN</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={liveKeywordFilter}
+                        onChange={(e) => setLiveKeywordFilter(e.target.value)}
+                        placeholder="Search broadcast or artist..."
+                        className="h-[36px] min-w-[200px] flex-1 rounded-full border border-black/15 bg-[#f7f8fa] px-[14px] text-[12px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-[12px]">
+                      {adminLivestreams.length === 0 ? (
+                        <p className="m-0 py-[28px] text-center text-[14px] text-[#8e8e8e]">
+                          No livestreams or VOD replays match the selected filters.
+                        </p>
+                      ) : (
+                        adminLivestreams.map((live) => {
+                          const st = live.status?.toUpperCase();
+                          const isHidden =
+                            (live.visibility || "PUBLIC").toUpperCase() ===
+                            "HIDDEN";
+                          const roomSlug = resolveSlugForFandomName(
+                            live.fandomName || "illit"
+                          );
+                          return (
+                            <div
+                              key={live.id}
+                              className="flex flex-wrap items-center justify-between gap-[14px] rounded-[14px] border border-black/[0.06] bg-[#f8fafc] p-[14px]"
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={
+                                    live.coverImageUrl ||
+                                    "/sites/weverse/artists/kep1er-logo.webp"
+                                  }
+                                  alt={live.title}
+                                  className="h-[62px] w-[110px] shrink-0 rounded-[10px] bg-[#0f172a] object-cover"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-[6px]">
+                                    <span
+                                      className={`rounded-[5px] px-[8px] py-[2px] text-[10px] font-extrabold text-white ${
+                                        st === "LIVE"
+                                          ? "bg-[#fe5b58]"
+                                          : st === "SCHEDULED"
+                                            ? "bg-[#7c3aed]"
+                                            : "bg-[#0f172a]"
+                                      }`}
+                                    >
+                                      {st === "LIVE"
+                                        ? "LIVE ON AIR"
+                                        : st === "SCHEDULED"
+                                          ? "SCHEDULED"
+                                          : "VOD REPLAY"}
+                                    </span>
+                                    <span className="rounded-[5px] bg-[#e0f7f8] px-[8px] py-[2px] text-[10px] font-bold text-[#008b94]">
+                                      {live.fandomName || "Community"} ·{" "}
+                                      {live.artistStageName}
+                                    </span>
+                                    <span
+                                      className={`rounded-full px-[8px] py-[2px] text-[10px] font-extrabold ${
+                                        isHidden
+                                          ? "bg-[#fef3c7] text-[#b45309]"
+                                          : "bg-[#dcfce7] text-[#15803d]"
+                                      }`}
+                                    >
+                                      {isHidden ? "HIDDEN" : "PUBLIC"}
+                                    </span>
+                                    {live.chatEnabled === false && (
+                                      <span className="rounded-full bg-[#fee2e2] px-[8px] py-[2px] text-[10px] font-extrabold text-[#b91c1c]">
+                                        CHAT LOCKED
+                                      </span>
+                                    )}
+                                  </div>
+                                  <strong className="mt-[4px] block truncate text-[14px] font-extrabold text-black">
+                                    {live.title}
+                                  </strong>
+                                  <span className="block text-[11px] text-[#64748b]">
+                                    {live.peakViewers.toLocaleString()} peak views ·{" "}
+                                    {live.totalHearts.toLocaleString()} hearts ·{" "}
+                                    {live.durationLabel || "00:00"} ·{" "}
+                                    {formatDateTime(
+                                      live.startedAt || live.createdAt
+                                    )}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 flex-wrap items-center gap-[6px]">
+                                <Link
+                                  href={`/${roomSlug}?tab=LIVE`}
+                                  className="rounded-full bg-[#dffafb] px-[12px] py-[6px] text-[11px] font-bold text-[#008b94] no-underline hover:bg-[#c8f5f6]"
+                                >
+                                  Open Room
+                                </Link>
+                                {st === "LIVE" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleAdminModerateLive(
+                                        live,
+                                        { forceEnd: true },
+                                        `Force ended stream "${live.title}".`
+                                      )
+                                    }
+                                    className="rounded-full bg-[#fe5b58] px-[12px] py-[6px] text-[11px] font-extrabold text-white hover:opacity-95"
+                                  >
+                                    Force End Stream
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleAdminModerateLive(
+                                      live,
+                                      {
+                                        visibility: isHidden
+                                          ? "PUBLIC"
+                                          : "HIDDEN",
+                                      },
+                                      isHidden
+                                        ? `Restored "${live.title}" to public.`
+                                        : `Hid "${live.title}" from fans.`
+                                    )
+                                  }
+                                  className="rounded-full bg-[#fff3e0] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d97706] hover:bg-[#fde68a]"
+                                >
+                                  {isHidden
+                                    ? "Restore Public"
+                                    : "Hide Broadcast"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleAdminModerateLive(
+                                      live,
+                                      {
+                                        chatEnabled: live.chatEnabled === false,
+                                      },
+                                      live.chatEnabled === false
+                                        ? "Live chat unlocked."
+                                        : "Live chat locked."
+                                    )
+                                  }
+                                  className="rounded-full bg-[#f1f5f9] px-[12px] py-[6px] text-[11px] font-bold text-[#334155] hover:bg-[#e2e8f0]"
+                                >
+                                  {live.chatEnabled === false
+                                    ? "Unlock Chat"
+                                    : "Lock Chat"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteLive(live)}
+                                  className="rounded-full bg-[#fff2f2] px-[12px] py-[6px] text-[11px] font-extrabold text-[#d63333] hover:bg-[#ffe0e0]"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   </section>
@@ -2991,7 +3273,7 @@ export function AdminConsoleClient() {
                   COMMUNITY ROSTER &amp; PERMISSIONS
                 </span>
                 <h2 className="m-0 text-[20px] font-extrabold text-black">
-                  🏛️ {managingFandom.name} — Official Artists &amp; Member Roles
+                  {managingFandom.name} — Official Artists &amp; Member Roles
                 </h2>
               </div>
               <button
@@ -3013,7 +3295,7 @@ export function AdminConsoleClient() {
                 <div className="rounded-[16px] bg-[#f7f8fa] p-[16px]">
                   <div className="flex flex-wrap items-center justify-between gap-[10px]">
                     <h3 className="m-0 text-[15px] font-extrabold text-black">
-                      🎤 Assigned Official Artists (
+                      Assigned Official Artists (
                       {managingFandomDetail?.artists?.length ?? 0})
                     </h3>
 
@@ -3089,7 +3371,7 @@ export function AdminConsoleClient() {
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-[10px]">
                     <h3 className="m-0 text-[15px] font-extrabold text-black">
-                      👥 Community Members ({fandomMembers.length})
+                      Community Members ({fandomMembers.length})
                     </h3>
                     <div className="flex items-center gap-[6px]">
                       {(
@@ -3175,9 +3457,9 @@ export function AdminConsoleClient() {
                               className="h-[30px] rounded-[8px] border border-black/15 bg-white px-[8px] text-[11px] font-bold text-black outline-none"
                             >
                               <option value="MEMBER">Member</option>
-                              <option value="VIP_MEMBER">👑 VIP Member</option>
-                              <option value="MODERATOR">🛡️ Moderator</option>
-                              <option value="ARTIST">🎤 Artist</option>
+                              <option value="VIP_MEMBER">VIP Member</option>
+                              <option value="MODERATOR">Moderator</option>
+                              <option value="ARTIST">Artist</option>
                             </select>
 
                             <button
@@ -3197,6 +3479,45 @@ export function AdminConsoleClient() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Admin Delete Livestream Confirmation Modal */}
+      {confirmDeleteLive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete Broadcast Confirmation"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-[18px] backdrop-blur-sm"
+        >
+          <div className="w-full max-w-[440px] rounded-[20px] bg-white p-[24px] shadow-2xl">
+            <h3 className="m-0 text-[17px] font-extrabold text-[#0f172a]">
+              Delete Broadcast Permanently?
+            </h3>
+            <p className="mb-0 mt-[10px] text-[13px] leading-[19px] text-[#475569]">
+              Deleting <strong>&quot;{confirmDeleteLive.title}&quot;</strong>{" "}
+              permanently removes the livestream record, live chat messages, and
+              cloud/local VOD media assets. This cannot be undone.
+            </p>
+            <div className="mt-[18px] flex items-center justify-end gap-[10px]">
+              <button
+                type="button"
+                disabled={deletingAdminLive}
+                onClick={() => setConfirmDeleteLive(null)}
+                className="rounded-full bg-[#f1f5f9] px-[16px] py-[9px] text-[12px] font-bold text-[#475569] hover:bg-[#e2e8f0]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAdminLive}
+                onClick={() => void handleAdminConfirmDeleteLive()}
+                className="rounded-full bg-[#e11d48] px-[18px] py-[9px] text-[12px] font-extrabold text-white hover:bg-[#be123c] disabled:opacity-60"
+              >
+                {deletingAdminLive ? "Deleting..." : "Delete Forever"}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -9,6 +9,7 @@ import {
   followApi,
   getStoredTokens,
   interactionApi,
+  livestreamApi,
   postApi,
   type ArtistProfileDto,
   type CommentDto,
@@ -50,6 +51,7 @@ import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
+import { WeverseLiveSection } from "./WeverseLiveSection";
 
 type CommunityTab =
   | "Highlight"
@@ -165,6 +167,7 @@ export function CommunityPageClient({
     "events"
   );
   const [applyingEventId, setApplyingEventId] = useState<number | null>(null);
+  const [liveNowCount, setLiveNowCount] = useState<number>(0);
 
   // Feed filter & sort states
   const [fanSortBy, setFanSortBy] = useState<"latest" | "popular">("latest");
@@ -326,10 +329,17 @@ export function CommunityPageClient({
     if (!targetId) return;
 
     try {
-      const [detail, templates, gallery] = await Promise.all([
+      const [detail, templates, gallery, livePage] = await Promise.all([
         fandomApi.getFandomDetail(targetId),
         fanLetterApi.getLetterTemplates().catch(() => []),
         postApi.getFandomMediaGallery(targetId).catch(() => null),
+        livestreamApi
+          .listLivestreams({
+            fandomId: targetId,
+            fandomName: artist.name,
+            size: 30,
+          })
+          .catch(() => null),
       ]);
       setFandomDetail(detail);
       setLetterTemplates(templates);
@@ -342,6 +352,12 @@ export function CommunityPageClient({
       }
       if (gallery) {
         setBeMediaGallery(gallery.content);
+      }
+      if (livePage) {
+        const liveItems = livePage.items ?? livePage.content ?? [];
+        setLiveNowCount(
+          liveItems.filter((x) => x.status?.toUpperCase() === "LIVE").length
+        );
       }
     } catch {
       // Ignore error when backend is unreachable
@@ -427,20 +443,21 @@ export function CommunityPageClient({
     void loadLettersFromBe();
   }, [loadLettersFromBe]);
 
-  // Load Official Notices & Events + My Event Tickets from BE
+  // Load Official Notices & Events + My Event Tickets from BE (Strictly scoped to current community)
   const loadEventsFromBe = useCallback(async () => {
     try {
       const evPage = await eventApi
         .listEvents({
           fandomId: resolvedFandomId ?? undefined,
           fandomName: artist.name,
-          includeGlobal: true,
+          includeGlobal: false,
           type: noticeTypeFilter || undefined,
           size: 40,
         })
         .catch(() => null);
+      const communityEvents = evPage?.items ?? evPage?.content ?? [];
       if (evPage) {
-        setBeEvents(evPage.items ?? evPage.content ?? []);
+        setBeEvents(communityEvents);
       }
 
       if (user) {
@@ -448,7 +465,27 @@ export function CommunityPageClient({
           .getMyApplications({ size: 40 })
           .catch(() => null);
         if (myPage) {
-          setMyEventTickets(myPage.items ?? myPage.content ?? []);
+          const allMyTickets = myPage.items ?? myPage.content ?? [];
+          const communityEventIds = new Set(communityEvents.map((e) => e.id));
+          const targetNameLower = artist.name.trim().toLowerCase();
+          const scopedTickets = allMyTickets.filter((t) => {
+            if (communityEventIds.has(t.eventId)) return true;
+            if (
+              resolvedFandomId != null &&
+              t.fandomId != null &&
+              t.fandomId === resolvedFandomId
+            ) {
+              return true;
+            }
+            if (
+              t.fandomName &&
+              t.fandomName.trim().toLowerCase() === targetNameLower
+            ) {
+              return true;
+            }
+            return false;
+          });
+          setMyEventTickets(scopedTickets);
         }
       } else {
         setMyEventTickets([]);
@@ -832,12 +869,15 @@ export function CommunityPageClient({
 
     for (const p of candidateBePosts) {
       if (seenBeIds.has(p.id)) continue;
-      if (
-        p.fandomName &&
-        p.fandomName.toLowerCase() !== artist.name.toLowerCase() &&
-        beFollowingPosts.length > 0
-      ) {
-        // Keep community context focused when matching fandom exists, or allow all if none
+      const matchesFandomId =
+        resolvedFandomId != null &&
+        p.fandomId != null &&
+        p.fandomId === resolvedFandomId;
+      const matchesFandomName =
+        Boolean(p.fandomName) &&
+        p.fandomName!.trim().toLowerCase() === artist.name.trim().toLowerCase();
+      if (!matchesFandomId && !matchesFandomName) {
+        continue;
       }
       seenBeIds.add(p.id);
       list.push(mapBePostToCommunityPost(p));
@@ -867,6 +907,7 @@ export function CommunityPageClient({
     beArtistPosts,
     beFanPosts,
     followingIdsSet,
+    resolvedFandomId,
     artist.name,
     mapBePostToCommunityPost,
     feedScope,
@@ -977,12 +1018,94 @@ export function CommunityPageClient({
     [artist.name, artist.logoImage]
   );
 
+  const communityArtistIdsSet = useMemo(() => {
+    const ids = new Set<number>();
+    for (const m of displayMembers) {
+      if (m.userId != null) ids.add(m.userId);
+    }
+    return ids;
+  }, [displayMembers]);
+
+  const communityArtistNamesSet = useMemo(() => {
+    const names = new Set<string>();
+    names.add(artist.name.trim().toLowerCase());
+    for (const m of displayMembers) {
+      names.add(m.name.trim().toLowerCase());
+    }
+    return names;
+  }, [artist.name, displayMembers]);
+
+  // Verify whether current logged-in user is an official artist of THIS community (or Admin)
+  const isOfficialArtistOfThisCommunity = useMemo(() => {
+    if (!user) return false;
+    const roleUpper = user.role?.toUpperCase();
+    if (roleUpper === "ADMIN") return true;
+    if (roleUpper !== "ARTIST") return false;
+
+    if (fandomDetail?.myRole?.toUpperCase() === "ARTIST") {
+      return true;
+    }
+    if (user.id != null && communityArtistIdsSet.size > 0) {
+      return communityArtistIdsSet.has(user.id);
+    }
+    const emailPrefix = (user.email || "").split("@")[0].toLowerCase();
+    const slugClean = artist.slug.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (emailPrefix && emailPrefix.startsWith(`${slugClean}.`)) {
+      return true;
+    }
+    if (communityArtistIdsSet.size === 0 && user.nickname) {
+      return communityArtistNamesSet.has(user.nickname.trim().toLowerCase());
+    }
+    return false;
+  }, [
+    user,
+    fandomDetail?.myRole,
+    communityArtistIdsSet,
+    communityArtistNamesSet,
+    artist.slug,
+  ]);
+
+  // Filter myFollowingList so artists from OTHER communities do not appear in this community's Follow strip
+  const communityFollowingList = useMemo(() => {
+    return myFollowingList.filter((u) => {
+      if (u.role?.toUpperCase() === "ARTIST" || u.verified) {
+        if (communityArtistIdsSet.size > 0) {
+          return communityArtistIdsSet.has(u.userId);
+        }
+        const label = (u.stageName || u.name || "").trim().toLowerCase();
+        return communityArtistNamesSet.has(label);
+      }
+      return true;
+    });
+  }, [myFollowingList, communityArtistIdsSet, communityArtistNamesSet]);
+
   const allLetters = useMemo(() => {
+    const belongsToCommunity = (l: FanLetterDto) => {
+      if (letterFilterArtistId != null) {
+        return l.recipient?.userId === letterFilterArtistId;
+      }
+      if (
+        l.recipient?.userId != null &&
+        communityArtistIdsSet.size > 0 &&
+        communityArtistIdsSet.has(l.recipient.userId)
+      ) {
+        return true;
+      }
+      if (l.recipient?.stageName) {
+        return communityArtistNamesSet.has(
+          l.recipient.stageName.trim().toLowerCase()
+        );
+      }
+      return false;
+    };
+
     if (letterViewMode === "my-sent") {
-      return mySentLetters.map(mapBeLetterToCard);
+      return mySentLetters.filter(belongsToCommunity).map(mapBeLetterToCard);
     }
     if (letterViewMode === "artist-inbox") {
-      return artistInboxLetters.map(mapBeLetterToCard);
+      return artistInboxLetters
+        .filter(belongsToCommunity)
+        .map(mapBeLetterToCard);
     }
     const fromBe = beFanLetters.map(mapBeLetterToCard);
     const filteredStatic = letterFilterArtistId
@@ -996,6 +1119,8 @@ export function CommunityPageClient({
     beFanLetters,
     mapBeLetterToCard,
     letterFilterArtistId,
+    communityArtistIdsSet,
+    communityArtistNamesSet,
     extraLetters,
     bundle.fanLetters,
   ]);
@@ -1553,7 +1678,7 @@ export function CommunityPageClient({
                 )}
                 {isMutualFollow ? (
                   <span className="inline-flex h-[16px] shrink-0 items-center rounded-[4px] bg-[#fce8ee] px-[6px] text-[9px] font-extrabold text-[#d6335a]">
-                    🤝 Mutual
+                    Mutual
                   </span>
                 ) : (
                   authorFollowsMe && (
@@ -1655,12 +1780,12 @@ export function CommunityPageClient({
                       </span>
                     ) : (
                       <span className="rounded-full bg-[#7c3aed] px-[8px] py-[2px] text-[9px] font-extrabold text-white">
-                        👑 GLLIT MEMBERSHIP
+                        GLLIT MEMBERSHIP
                       </span>
                     )}
                     {isMutualFollow && (
                       <span className="rounded-full bg-[#e9687e] px-[8px] py-[2px] text-[9px] font-extrabold text-white">
-                        🤝 Mutual Follow
+                        Mutual Follow
                       </span>
                     )}
                   </div>
@@ -2326,7 +2451,7 @@ export function CommunityPageClient({
                           }}
                           className="rounded-full bg-[#fce8ee] px-[10px] py-[4px] text-[11px] font-bold text-[#d6335a] hover:opacity-90"
                         >
-                          Send Fan Letter 💌
+                          Send Fan Letter
                         </button>
                       </div>
                     </div>
@@ -2488,7 +2613,7 @@ export function CommunityPageClient({
                       ? `✓ Following All ${displayMembers.length} Artists`
                       : followingAllArtists
                         ? "Following..."
-                        : `✨ Follow All ${displayMembers.length} Artists`}
+                        : `Follow All ${displayMembers.length} Artists`}
                   </span>
                 </button>
               )}
@@ -2509,13 +2634,19 @@ export function CommunityPageClient({
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`relative shrink-0 bg-transparent py-[14px] text-[15px] leading-[20px] transition-colors ${
+                  className={`relative inline-flex shrink-0 items-center gap-[6px] bg-transparent py-[14px] text-[15px] leading-[20px] transition-colors ${
                     isActive
                       ? "font-extrabold text-black"
                       : "font-medium text-[#666666] hover:text-black"
                   }`}
                 >
-                  {tab}
+                  <span>{tab}</span>
+                  {tab === "LIVE" && liveNowCount > 0 && (
+                    <span
+                      title={`${liveNowCount} broadcast currently LIVE ON AIR`}
+                      className="inline-flex h-[8px] w-[8px] rounded-full bg-[#fe5b58] shadow-[0_0_8px_#fe5b58]"
+                    />
+                  )}
                   {isActive && (
                     <span
                       className="absolute bottom-0 left-0 right-0 h-[3px] rounded-t-full"
@@ -2666,7 +2797,7 @@ export function CommunityPageClient({
                             : "bg-[#dffafb] text-[#008b94]"
                         }`}
                       >
-                        ✨ Following Only ({followingPostsInCommunity.length})
+                        Following Only ({followingPostsInCommunity.length})
                       </button>
                     </div>
                   </div>
@@ -2949,8 +3080,8 @@ export function CommunityPageClient({
                           {feedScope === "all"
                             ? `Community Feed (${displayedFanTabPosts.length})`
                             : feedScope === "followed-artists"
-                              ? `🎤 Followed Artists in ${artist.name} (${displayedFanTabPosts.length})`
-                              : `✨ Following Feed in ${artist.name} (${displayedFanTabPosts.length})`}
+                              ? `Followed Artists in ${artist.name} (${displayedFanTabPosts.length})`
+                              : `Following Feed in ${artist.name} (${displayedFanTabPosts.length})`}
                         </h2>
                         <span className="mt-[2px] block text-[12px] text-[#666666]">
                           {feedScope === "all"
@@ -2998,7 +3129,7 @@ export function CommunityPageClient({
                               : "bg-[#dffafb] text-[#008b94] hover:opacity-90"
                           }`}
                         >
-                          ✨ Following ({followingPostsInCommunity.length})
+                          Following ({followingPostsInCommunity.length})
                         </button>
                         <button
                           type="button"
@@ -3009,7 +3140,7 @@ export function CommunityPageClient({
                               : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
                           }`}
                         >
-                          🎤 Followed Artists Only
+                          Followed Artists Only
                         </button>
                       </div>
 
@@ -3045,13 +3176,13 @@ export function CommunityPageClient({
                               : "bg-[#f2f4f8] text-[#484848]"
                           }`}
                         >
-                          📷 Media Only
+                          Media Only
                         </button>
                       </div>
                     </div>
 
                     {/* Followed People Story / Avatar Filter Strip (Figma Screen 2) */}
-                    {myFollowingList.length > 0 && (
+                    {communityFollowingList.length > 0 && (
                       <div className="wev-no-scrollbar mt-[14px] flex items-center gap-[14px] overflow-x-auto rounded-[12px] bg-[#f7f8fa] p-[12px]">
                         <button
                           type="button"
@@ -3074,11 +3205,11 @@ export function CommunityPageClient({
                                 : "font-semibold text-[#484848]"
                             }`}
                           >
-                            All ({myFollowingList.length})
+                            All ({communityFollowingList.length})
                           </span>
                         </button>
 
-                        {myFollowingList.map((followedUser) => {
+                        {communityFollowingList.map((followedUser) => {
                           const isSelected =
                             selectedFollowedAuthorId === followedUser.userId;
                           const label =
@@ -3185,7 +3316,7 @@ export function CommunityPageClient({
                             >
                               {uploadingMedia
                                 ? "Uploading..."
-                                : "📷 Upload Photo"}
+                                : "Upload Photo"}
                             </button>
 
                             <div className="flex items-center gap-[4px]">
@@ -3238,7 +3369,7 @@ export function CommunityPageClient({
                           onClick={() => void handleFollowAllArtists()}
                           className="rounded-full bg-[#00cbd5] px-[18px] py-[8px] text-[12px] font-extrabold text-white hover:bg-[#00b8c1]"
                         >
-                          ✨ Follow All {artist.name} Members
+                          Follow All {artist.name} Members
                         </button>
                         <button
                           type="button"
@@ -3265,7 +3396,7 @@ export function CommunityPageClient({
                   <div className="rounded-[16px] bg-[#121c2e] p-[20px] text-white shadow-sm">
                     <div className="flex items-center justify-between">
                       <h3 className="m-0 text-[16px] font-extrabold text-white">
-                        👥 My Follow Network
+                        My Follow Network
                       </h3>
                       <Link
                         href="/profile"
@@ -3328,7 +3459,7 @@ export function CommunityPageClient({
                   <div className="wev-community-card p-[20px]">
                     <div className="flex items-center justify-between">
                       <h3 className="m-0 text-[16px] font-extrabold text-black">
-                        ✨ Who to Follow in {artist.name}
+                        Who to Follow in {artist.name}
                       </h3>
                       {!allArtistsFollowed && (
                         <button
@@ -3347,7 +3478,7 @@ export function CommunityPageClient({
                     <div className="mt-[12px] space-y-[10px]">
                       {whoToFollowSuggestions.length === 0 ? (
                         <p className="m-0 rounded-[10px] bg-[#f7f8fa] p-[14px] text-center text-[12px] text-[#666666]">
-                          You are following all active members in this feed! 🎉
+                          You are following all active members in this feed.
                         </p>
                       ) : (
                         whoToFollowSuggestions.map((sg) => (
@@ -3454,7 +3585,7 @@ export function CommunityPageClient({
                     </div>
                   </div>
 
-                  {user?.role?.toUpperCase() === "ARTIST" && (
+                  {isOfficialArtistOfThisCommunity && (
                     <button
                       type="button"
                       onClick={() => {
@@ -3505,7 +3636,7 @@ export function CommunityPageClient({
                           My Sent Letters
                         </button>
                       )}
-                      {user?.role?.toUpperCase() === "ARTIST" && (
+                      {isOfficialArtistOfThisCommunity && (
                         <button
                           type="button"
                           onClick={() => setLetterViewMode("artist-inbox")}
@@ -3611,69 +3742,81 @@ export function CommunityPageClient({
               </div>
             )}
 
-            {(activeTab === "Media" || activeTab === "LIVE") && (
+            {activeTab === "Media" && (
               <div>
                 <h2 className="m-0 mb-[16px] text-[18px] font-bold text-black">
-                  {activeTab === "LIVE"
-                    ? `${artist.name} LIVE Replays`
-                    : `${artist.name} Official Media & Community Gallery`}
+                  {artist.name} Official Media &amp; Community Gallery
                 </h2>
                 <div className="grid grid-cols-2 gap-[16px] max-[673px]:grid-cols-1">
-                  {combinedMedia
-                    .filter((item) =>
-                      activeTab === "LIVE" ? item.kind === "live" : true
-                    )
-                    .map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setLiveHeartCount(0);
-                          setActiveMedia(item);
-                        }}
-                        className="wev-community-card group flex flex-col overflow-hidden p-0 text-left"
-                      >
-                        <div className="relative aspect-video w-full overflow-hidden bg-black">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.thumbnail}
-                            alt={item.title}
-                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                          />
-                          <span
-                            className={`absolute left-[12px] top-[12px] rounded-[4px] px-[8px] py-[3px] text-[11px] font-extrabold text-white ${
-                              item.kind === "live"
-                                ? "bg-[#fe5b58]"
-                                : "bg-black/75"
-                            }`}
-                          >
-                            {item.kind === "live" ? "LIVE REPLAY" : "MEDIA"}
+                  {combinedMedia.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setLiveHeartCount(0);
+                        setActiveMedia(item);
+                      }}
+                      className="wev-community-card group flex flex-col overflow-hidden p-0 text-left"
+                    >
+                      <div className="relative aspect-video w-full overflow-hidden bg-black">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.thumbnail}
+                          alt={item.title}
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+                        />
+                        <span
+                          className={`absolute left-[12px] top-[12px] rounded-[4px] px-[8px] py-[3px] text-[11px] font-extrabold text-white ${
+                            item.kind === "live"
+                              ? "bg-[#fe5b58]"
+                              : "bg-black/75"
+                          }`}
+                        >
+                          {item.kind === "live" ? "LIVE REPLAY" : "MEDIA"}
+                        </span>
+                        <span className="absolute bottom-[10px] right-[10px] rounded-[4px] bg-black/75 px-[7px] py-[3px] text-[12px] font-bold text-white">
+                          {item.duration}
+                        </span>
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/15">
+                          <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-black/60 text-white">
+                            <PlayTriangleIcon className="h-[24px] w-[24px]" />
                           </span>
-                          <span className="absolute bottom-[10px] right-[10px] rounded-[4px] bg-black/75 px-[7px] py-[3px] text-[12px] font-bold text-white">
-                            {item.duration}
-                          </span>
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/15">
-                            <span className="flex h-[52px] w-[52px] items-center justify-center rounded-full bg-black/60 text-white">
-                              <PlayTriangleIcon className="h-[24px] w-[24px]" />
-                            </span>
-                          </span>
-                        </div>
-                        <div className="p-[16px]">
-                          <strong className="block text-[16px] font-bold leading-[22px] text-black">
-                            {item.title}
-                          </strong>
-                          <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
-                            {item.description}
-                          </p>
-                          <span className="mt-[8px] block text-[12px] text-[#8e8e8e]">
-                            {item.authorName} · {item.views} views ·{" "}
-                            {item.likes} likes · {item.date}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
+                        </span>
+                      </div>
+                      <div className="p-[16px]">
+                        <strong className="block text-[16px] font-bold leading-[22px] text-black">
+                          {item.title}
+                        </strong>
+                        <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
+                          {item.description}
+                        </p>
+                        <span className="mt-[8px] block text-[12px] text-[#8e8e8e]">
+                          {item.authorName} · {item.views} views ·{" "}
+                          {item.likes} likes · {item.date}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
+            )}
+
+            {activeTab === "LIVE" && (
+              <WeverseLiveSection
+                fandomId={resolvedFandomId}
+                fandomName={artist.name}
+                artistSlug={artist.slug}
+                defaultCoverImage={bundle.heroDesktopImage || artist.logoImage}
+                members={displayMembers}
+                currentUser={user}
+                followingIdsSet={followingIdsSet}
+                onToggleFollowArtist={async (uid, name, avatar) => {
+                  await handleToggleFollowUser(uid, name, avatar, true);
+                }}
+                onOpenLoginModal={() => openLoginModal()}
+                onShowToast={showToast}
+                onLiveCountChange={setLiveNowCount}
+              />
             )}
 
             {activeTab === "Notice" && (
@@ -3682,7 +3825,7 @@ export function CommunityPageClient({
                   <div className="flex flex-wrap items-center justify-between gap-[12px]">
                     <div>
                       <h2 className="m-0 text-[19px] font-extrabold text-black">
-                        📢 {artist.name} Official Notices &amp; Events
+                        {artist.name} Official Notices &amp; Events
                       </h2>
                       <p className="mb-0 mt-[4px] text-[13px] text-[#666666]">
                         Read official announcements and register for fan sign
@@ -3712,7 +3855,7 @@ export function CommunityPageClient({
                             : "bg-[#dffafb] text-[#008b94]"
                         }`}
                       >
-                        🎟️ My Event Tickets ({myEventTickets.length})
+                        My Event Tickets ({myEventTickets.length})
                       </button>
                     </div>
                   </div>
@@ -3722,10 +3865,10 @@ export function CommunityPageClient({
                       {(
                         [
                           { id: "", label: "All Types" },
-                          { id: "NOTICE", label: "📢 Notice" },
-                          { id: "FANSIGN", label: "✍️ Fan Sign" },
-                          { id: "CONCERT", label: "🎤 Concert" },
-                          { id: "GIVEAWAY", label: "🎁 Giveaway" },
+                          { id: "NOTICE", label: "Notice" },
+                          { id: "FANSIGN", label: "Fan Sign" },
+                          { id: "CONCERT", label: "Concert" },
+                          { id: "GIVEAWAY", label: "Giveaway" },
                         ] as const
                       ).map((t) => (
                         <button
@@ -3787,10 +3930,10 @@ export function CommunityPageClient({
                                 }`}
                               >
                                 {ticket.status === "APPROVED"
-                                  ? "✓ APPROVED"
+                                  ? "APPROVED"
                                   : ticket.status === "REJECTED"
-                                    ? "✕ REJECTED"
-                                    : "⏳ PENDING APPROVAL"}
+                                    ? "REJECTED"
+                                    : "PENDING APPROVAL"}
                               </span>
                             </div>
                             <Link
@@ -3863,8 +4006,8 @@ export function CommunityPageClient({
                                 </span>
                                 <span className="rounded-full bg-[#121c2e] px-[9px] py-[3px] text-[10px] font-extrabold text-[#00cbd5]">
                                   {ev.fandomName
-                                    ? `🏛️ ${ev.fandomName}`
-                                    : "🌐 Global Notice"}
+                                    ? ev.fandomName
+                                    : "Global Notice"}
                                 </span>
                                 <span
                                   className={`rounded-full px-[9px] py-[3px] text-[10px] font-extrabold ${
@@ -3923,7 +4066,7 @@ export function CommunityPageClient({
                             {ticket ? (
                               <div className="inline-flex flex-wrap items-center gap-[8px] rounded-full bg-[#121c2e] px-[14px] py-[6px] text-[12px] text-white">
                                 <span className="font-bold text-[#00cbd5]">
-                                  🎟️ Pass: {ticket.ticketCode}
+                                  Pass: {ticket.ticketCode}
                                 </span>
                                 <span className="rounded-full bg-white/15 px-[8px] py-[1px] text-[10px] font-extrabold">
                                   {ticket.status}
@@ -3944,7 +4087,7 @@ export function CommunityPageClient({
                                 {applyingEventId === ev.id
                                   ? "Claiming Ticket..."
                                   : ev.applicationOpen
-                                    ? "🎟️ Apply for Event / Claim Ticket"
+                                    ? "Apply for Event / Claim Ticket"
                                     : "Registration Closed"}
                               </button>
                             )}
@@ -4229,7 +4372,7 @@ export function CommunityPageClient({
                         : "border-black/10 bg-white text-[#666666]"
                     }`}
                   >
-                    🌐 Public Wall
+                    Public Wall
                   </button>
                   <button
                     type="button"
@@ -4240,7 +4383,7 @@ export function CommunityPageClient({
                         : "border-black/10 bg-white text-[#666666]"
                     }`}
                   >
-                    🔒 Private (Artist Only)
+                    Private (Artist Only)
                   </button>
                 </div>
               </div>
@@ -4496,7 +4639,7 @@ export function CommunityPageClient({
           >
             <div className="flex items-center justify-between">
               <h2 className="m-0 text-[18px] font-extrabold text-black">
-                👥 My Follow Network
+                My Follow Network
               </h2>
               <button
                 type="button"
@@ -4622,7 +4765,7 @@ export function CommunityPageClient({
           >
             <div className="flex items-center justify-between">
               <h2 className="m-0 text-[16px] font-extrabold text-black">
-                ❤️ People Who Liked This Post
+                People Who Liked This Post
               </h2>
               <button
                 type="button"

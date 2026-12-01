@@ -293,7 +293,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
             href="/profile"
             className="rounded-full bg-[#f2f4f8] px-[14px] py-[7px] text-[12px] font-bold text-[#222222] no-underline hover:bg-[#e4e7ee]"
           >
-            👤 My Profile
+            My Profile
           </Link>
           <button
             type="button"
@@ -378,7 +378,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
                       )}
                       {followStatus?.mutual && (
                         <span className="rounded-full bg-[#fce8ee] px-[10px] py-[3px] text-[11px] font-extrabold text-[#d6335a]">
-                          🤝 Mutual Follow
+                          Mutual Follow
                         </span>
                       )}
                     </div>
@@ -397,7 +397,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
                       href="/profile"
                       className="rounded-full bg-black px-[18px] py-[9px] text-[13px] font-bold text-white no-underline"
                     >
-                      ✏️ Edit My Profile
+                      Edit My Profile
                     </Link>
                   ) : (
                     <button
@@ -487,7 +487,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
             <section className="rounded-[20px] border border-black/[0.06] bg-white p-[24px] shadow-sm">
               <div className="mb-[16px] flex items-center justify-between">
                 <h2 className="m-0 text-[17px] font-extrabold text-black">
-                  📋 Published Posts by {displayName} ({posts.length})
+                  Published Posts by {displayName} ({posts.length})
                 </h2>
               </div>
 

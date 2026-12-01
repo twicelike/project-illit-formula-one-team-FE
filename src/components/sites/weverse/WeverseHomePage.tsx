@@ -172,7 +172,7 @@ export function WeverseHomePage() {
                   href="/profile"
                   className="mt-[10px] flex items-center justify-between rounded-[8px] bg-[#dffafb]/60 px-[10px] py-[7px] text-[12px] font-bold text-[#008b94] no-underline transition-colors hover:bg-[#dffafb]"
                 >
-                  <span>👤 My Profile &amp; Follow</span>
+                  <span>My Profile &amp; Follow</span>
                   <span>→</span>
                 </Link>
 
@@ -181,7 +181,7 @@ export function WeverseHomePage() {
                     href="/admin"
                     className="mt-[8px] flex items-center justify-between rounded-[8px] bg-[#121c2e] px-[10px] py-[7px] text-[12px] font-extrabold text-[#00cbd5] no-underline transition-colors hover:bg-[#1e2d48]"
                   >
-                    <span>🛡️ Admin Console</span>
+                    <span>Admin Console</span>
                     <span>→</span>
                   </Link>
                 )}

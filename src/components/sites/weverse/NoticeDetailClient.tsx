@@ -45,17 +45,17 @@ function getEventTypeBadgeStyle(type?: string | null): {
   const upper = (type || "NOTICE").toUpperCase();
   switch (upper) {
     case "FANSIGN":
-      return { bg: "bg-[#fce8ee]", text: "text-[#d6335a]", label: "✍️ FANSIGN" };
+      return { bg: "bg-[#fce8ee]", text: "text-[#d6335a]", label: "FANSIGN" };
     case "CONCERT":
-      return { bg: "bg-[#f3e8ff]", text: "text-[#7c3aed]", label: "🎤 CONCERT" };
+      return { bg: "bg-[#f3e8ff]", text: "text-[#7c3aed]", label: "CONCERT" };
     case "GIVEAWAY":
       return {
         bg: "bg-[#fff3e0]",
         text: "text-[#d97706]",
-        label: "🎁 GIVEAWAY",
+        label: "GIVEAWAY",
       };
     default:
-      return { bg: "bg-[#dffafb]", text: "text-[#008b94]", label: "📢 NOTICE" };
+      return { bg: "bg-[#dffafb]", text: "text-[#008b94]", label: "NOTICE" };
   }
 }
 
@@ -272,8 +272,8 @@ export function NoticeDetailClient({
                       className="rounded-full bg-[#121c2e] px-[12px] py-[4px] text-[11px] font-extrabold text-[#00cbd5] no-underline hover:opacity-90"
                     >
                       {beEvent.fandomName
-                        ? `🏛️ ${beEvent.fandomName} Community`
-                        : "🌐 Global Platform Event"}
+                        ? `${beEvent.fandomName} Community`
+                        : "Global Platform Event"}
                     </Link>
                   )}
                   {beEvent && (
@@ -411,10 +411,10 @@ export function NoticeDetailClient({
                             }`}
                           >
                             {myTicket.status === "APPROVED"
-                              ? "✓ APPROVED PASS"
+                              ? "APPROVED PASS"
                               : myTicket.status === "REJECTED"
-                                ? "✕ NOT SELECTED"
-                                : "⏳ PENDING REVIEW"}
+                                ? "NOT SELECTED"
+                                : "PENDING REVIEW"}
                           </span>
                         </div>
 
@@ -452,7 +452,7 @@ export function NoticeDetailClient({
                           {applying
                             ? "Generating Electronic Ticket..."
                             : beEvent.applicationOpen
-                              ? "🎟️ Apply for Event / Claim Electronic Ticket"
+                              ? "Apply for Event / Claim Electronic Ticket"
                               : remainingSpots === 0
                                 ? "Event Capacity Full"
                                 : "Registration Window Closed"}

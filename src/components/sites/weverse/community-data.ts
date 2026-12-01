@@ -701,7 +701,7 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
   }));
 
   const artistNotices = GLOBAL_NOTICES.filter(
-    (n) => n.artistSlug === artist.slug
+    (n) => n.artistSlug === artist.slug && n.id !== "black-friday-2026"
   );
   const notices: CommunityNotice[] =
     artistNotices.length > 0
@@ -731,12 +731,43 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
             ctaLabel: "Open Weverse DM",
             ctaType: "dm",
           },
-          GLOBAL_NOTICES[6],
         ];
 
   const artistMerch = LOCAL_SHOP_ITEMS.filter(
-    (m) => m.artistSlug === artist.slug
+    (m) => m.artistSlug === artist.slug && m.id !== "bf-mystery-box"
   );
+  const generatedArtistMerch: CommunityMerchItem[] = [
+    {
+      id: `${artist.slug}-official-lightstick`,
+      artistSlug: artist.slug,
+      artistName: artist.name,
+      name: `${artist.name} Official Light Stick Ver.2`,
+      priceUsd: 49.0,
+      image: artist.headerImage,
+      badges: ["EXCLUSIVE"],
+      description: `Official wireless concert light stick synchronized for ${artist.name} stages and Weverse LIVE broadcasts.`,
+    },
+    {
+      id: `${artist.slug}-seasons-greetings-2027`,
+      artistSlug: artist.slug,
+      artistName: artist.name,
+      name: `${artist.name} 2027 SEASON'S GREETINGS`,
+      priceUsd: 42.0,
+      image: artist.logoImage,
+      badges: ["PRE-ORDER", "GIFT"],
+      description: `Complete 2027 collector box set including desk calendar, photobook, diary, and member photocard pack for ${artist.name} fans.`,
+    },
+    {
+      id: `${artist.slug}-tour-hoodie`,
+      artistSlug: artist.slug,
+      artistName: artist.name,
+      name: `${artist.name} Official Logo Zip-Up Hoodie`,
+      priceUsd: 68.0,
+      image: artist.headerImage,
+      badges: ["EXCLUSIVE", "PRE-ORDER"],
+      description: `Heavyweight cotton fleece hoodie embroidered with the official ${artist.name} community emblem.`,
+    },
+  ];
 
   return {
     artist,
@@ -798,7 +829,7 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
       },
     ],
     notices,
-    merch: artistMerch.length > 0 ? artistMerch : LOCAL_SHOP_ITEMS.slice(0, 4),
+    merch: artistMerch.length > 0 ? artistMerch : generatedArtistMerch,
     media: [
       {
         id: `${artist.slug}-vid-1`,

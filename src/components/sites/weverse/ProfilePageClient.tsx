@@ -10,17 +10,22 @@ import {
   followApi,
   getStoredTokens,
   interactionApi,
+  livestreamApi,
   postApi,
   resolveSlugForFandomName,
+  type ArtistLivestreamDashboardDto,
   type CommentDto,
   type EventApplicationDto,
   type FanLetterDto,
   type FollowUserDto,
+  type LivestreamDto,
+  type LivestreamProviderType,
   type MyCommunityDto,
   type PostDto,
   type ReactorDto,
   type UserProfileDto,
 } from "@/lib/api";
+import { downloadVodRecording } from "@/lib/liveVodVault";
 import {
   AddCommunityIcon,
   CloseIcon,
@@ -109,6 +114,34 @@ export function ProfilePageClient() {
   const [inboxVisibility, setInboxVisibility] = useState<
     "ALL" | "PUBLIC" | "PRIVATE"
   >("ALL");
+  const [liveDashboard, setLiveDashboard] =
+    useState<ArtistLivestreamDashboardDto | null>(null);
+  const [loadingLiveDashboard, setLoadingLiveDashboard] = useState(false);
+  const [liveFilter, setLiveFilter] = useState<
+    "ALL" | "LIVE" | "SCHEDULED" | "ENDED" | "HIDDEN"
+  >("ALL");
+  const [liveKeyword, setLiveKeyword] = useState("");
+  const [editingLive, setEditingLive] = useState<LivestreamDto | null>(null);
+  const [editLiveTitle, setEditLiveTitle] = useState("");
+  const [editLiveDesc, setEditLiveDesc] = useState("");
+  const [editLiveCover, setEditLiveCover] = useState("");
+  const [editLivePlayback, setEditLivePlayback] = useState("");
+  const [editLiveProvider, setEditLiveProvider] =
+    useState<LivestreamProviderType>("MP4");
+  const [editLiveScheduledAt, setEditLiveScheduledAt] = useState("");
+  const [editLiveVisibility, setEditLiveVisibility] = useState<
+    "PUBLIC" | "HIDDEN"
+  >("PUBLIC");
+  const [editLiveChatEnabled, setEditLiveChatEnabled] = useState(true);
+  const [editLiveFeatured, setEditLiveFeatured] = useState(false);
+  const [savingLiveEdit, setSavingLiveEdit] = useState(false);
+  const [uploadingLiveCover, setUploadingLiveCover] = useState(false);
+  const [uploadingLiveVod, setUploadingLiveVod] = useState(false);
+  const liveCoverInputRef = useRef<HTMLInputElement | null>(null);
+  const liveVodInputRef = useRef<HTMLInputElement | null>(null);
+  const [confirmDeleteLive, setConfirmDeleteLive] =
+    useState<LivestreamDto | null>(null);
+  const [deletingLive, setDeletingLive] = useState(false);
 
   // Edit Personal Profile Form state
   const [editName, setEditName] = useState("");
@@ -261,6 +294,201 @@ export function ProfilePageClient() {
   useEffect(() => {
     void loadArtistInbox();
   }, [loadArtistInbox]);
+
+  const loadArtistLiveDashboard = useCallback(async () => {
+    if (!isArtistRole || !getStoredTokens()?.accessToken) return;
+    setLoadingLiveDashboard(true);
+    try {
+      const dash = await livestreamApi.getMyDashboard({
+        artistId: user?.id,
+        status:
+          liveFilter === "LIVE" ||
+          liveFilter === "SCHEDULED" ||
+          liveFilter === "ENDED"
+            ? liveFilter
+            : undefined,
+        visibility: liveFilter === "HIDDEN" ? "HIDDEN" : undefined,
+        keyword: liveKeyword.trim() || undefined,
+        size: 30,
+      });
+      setLiveDashboard(dash);
+    } catch {
+      // Ignore
+    } finally {
+      setLoadingLiveDashboard(false);
+    }
+  }, [isArtistRole, user?.id, liveFilter, liveKeyword]);
+
+  useEffect(() => {
+    void loadArtistLiveDashboard();
+  }, [loadArtistLiveDashboard]);
+
+  const openEditLiveModal = (live: LivestreamDto) => {
+    setEditingLive(live);
+    setEditLiveTitle(live.title || "");
+    setEditLiveDesc(live.description || "");
+    setEditLiveCover(live.coverImageUrl || "");
+    setEditLivePlayback(live.playbackUrl || "");
+    const upperProv = (live.provider || "MP4").toUpperCase();
+    setEditLiveProvider(
+      upperProv === "YOUTUBE" || upperProv === "HLS" || upperProv === "WEBCAM"
+        ? (upperProv as LivestreamProviderType)
+        : "MP4"
+    );
+    if (live.scheduledAt) {
+      const d = new Date(live.scheduledAt);
+      if (!Number.isNaN(d.getTime())) {
+        const tzOffsetMs = d.getTimezoneOffset() * 60000;
+        setEditLiveScheduledAt(
+          new Date(d.getTime() - tzOffsetMs).toISOString().slice(0, 16)
+        );
+      } else {
+        setEditLiveScheduledAt("");
+      }
+    } else {
+      setEditLiveScheduledAt("");
+    }
+    setEditLiveVisibility(
+      (live.visibility || "PUBLIC").toUpperCase() === "HIDDEN"
+        ? "HIDDEN"
+        : "PUBLIC"
+    );
+    setEditLiveChatEnabled(live.chatEnabled !== false);
+    setEditLiveFeatured(Boolean(live.isFeatured));
+  };
+
+  const handleLiveCoverUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLiveCover(true);
+    try {
+      const uploaded = await postApi.uploadMedia(file, "livestreams");
+      setEditLiveCover(uploaded.mediaUrl);
+      showToast("Cover thumbnail uploaded.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not upload cover image"
+      );
+    } finally {
+      setUploadingLiveCover(false);
+    }
+  };
+
+  const handleLiveVodUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLiveVod(true);
+    try {
+      const uploaded = await postApi.uploadMedia(file, "livestreams");
+      setEditLivePlayback(uploaded.mediaUrl);
+      setEditLiveProvider("MP4");
+      showToast("VOD video uploaded.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not upload VOD video"
+      );
+    } finally {
+      setUploadingLiveVod(false);
+    }
+  };
+
+  const handleSaveLiveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLive) return;
+    if (!editLiveTitle.trim()) {
+      showToast("Broadcast title is required.");
+      return;
+    }
+    setSavingLiveEdit(true);
+    try {
+      await livestreamApi.updateLivestream(editingLive.id, {
+        title: editLiveTitle.trim(),
+        description: editLiveDesc.trim(),
+        coverImageUrl: editLiveCover.trim() || undefined,
+        playbackUrl: editLivePlayback.trim() || undefined,
+        provider: editLiveProvider,
+        scheduledAt: editLiveScheduledAt
+          ? new Date(editLiveScheduledAt).toISOString()
+          : null,
+        visibility: editLiveVisibility,
+        chatEnabled: editLiveChatEnabled,
+        isFeatured: editLiveFeatured,
+      });
+      setEditingLive(null);
+      await loadArtistLiveDashboard();
+      showToast("Broadcast updated.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to update broadcast"
+      );
+    } finally {
+      setSavingLiveEdit(false);
+    }
+  };
+
+  const handleToggleLiveVisibility = async (live: LivestreamDto) => {
+    const nextVis =
+      (live.visibility || "PUBLIC").toUpperCase() === "HIDDEN"
+        ? "PUBLIC"
+        : "HIDDEN";
+    try {
+      await livestreamApi.updateLivestream(live.id, { visibility: nextVis });
+      await loadArtistLiveDashboard();
+      showToast(
+        nextVis === "HIDDEN"
+          ? "Broadcast hidden from fans."
+          : "Broadcast published."
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not update visibility"
+      );
+    }
+  };
+
+  const handleToggleLiveChat = async (live: LivestreamDto) => {
+    const nextChat = live.chatEnabled === false;
+    try {
+      await livestreamApi.updateLivestream(live.id, { chatEnabled: nextChat });
+      await loadArtistLiveDashboard();
+      showToast(nextChat ? "Live chat unlocked." : "Live chat locked.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not toggle live chat"
+      );
+    }
+  };
+
+  const handleDownloadArtistVod = async (live: LivestreamDto) => {
+    const ok = await downloadVodRecording(live);
+    showToast(
+      ok
+        ? "VOD download started."
+        : "No downloadable VOD file is attached to this broadcast."
+    );
+  };
+
+  const handleConfirmDeleteLive = async () => {
+    if (!confirmDeleteLive) return;
+    setDeletingLive(true);
+    try {
+      await livestreamApi.deleteLivestream(confirmDeleteLive.id, false);
+      const deletedTitle = confirmDeleteLive.title;
+      setConfirmDeleteLive(null);
+      await loadArtistLiveDashboard();
+      showToast(`Deleted broadcast "${deletedTitle}".`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not delete broadcast"
+      );
+    } finally {
+      setDeletingLive(false);
+    }
+  };
 
   const openFollowModal = async (tab: "followers" | "following") => {
     const targetId = profile?.id ?? user?.id;
@@ -665,14 +893,14 @@ export function ProfilePageClient() {
                 }}
                 className="rounded-[8px] bg-[#f2f4f8] px-[10px] py-[5px] text-[11px] font-bold text-[#333333] hover:bg-[#e5e8ef]"
               >
-                ✏️ Edit
+                Edit
               </button>
               <button
                 type="button"
                 onClick={() => void handleDeletePost(post.id)}
                 className="rounded-[8px] bg-[#fff2f2] px-[10px] py-[5px] text-[11px] font-bold text-[#d63333] hover:bg-[#ffe3e3]"
               >
-                🗑️ Delete
+                Delete
               </button>
             </div>
           )}
@@ -925,7 +1153,7 @@ export function ProfilePageClient() {
                 {displayEmail}
               </span>
               <span className="mt-[8px] inline-block rounded-full bg-[#f3e8ff] px-[9px] py-[3px] text-[10px] font-extrabold text-[#7c3aed]">
-                👑 {displayTier}
+                {displayTier}
               </span>
             </div>
           ) : (
@@ -948,7 +1176,7 @@ export function ProfilePageClient() {
               href="/"
               className="flex h-[42px] items-center gap-[10px] rounded-[10px] px-[12px] text-[13px] font-semibold text-[#484848] no-underline hover:bg-black/[0.04]"
             >
-              <span>🏠 Discover Home</span>
+              <span>Discover Home</span>
             </Link>
             <button
               type="button"
@@ -959,7 +1187,7 @@ export function ProfilePageClient() {
                   : "bg-transparent text-[#484848] hover:bg-black/[0.04]"
               }`}
             >
-              <span>👤 My Profile &amp; Posts</span>
+              <span>My Profile &amp; Posts</span>
             </button>
             <button
               type="button"
@@ -970,7 +1198,7 @@ export function ProfilePageClient() {
                   : "bg-transparent text-[#484848] hover:bg-black/[0.04]"
               }`}
             >
-              <span>✨ Following Feed</span>
+              <span>Following Feed</span>
             </button>
             <button
               type="button"
@@ -981,7 +1209,7 @@ export function ProfilePageClient() {
                   : "bg-transparent text-[#484848] hover:bg-black/[0.04]"
               }`}
             >
-              <span>💌 My Sent Fan Letters</span>
+              <span>My Sent Fan Letters</span>
             </button>
             {isArtistRole && (
               <button
@@ -993,7 +1221,7 @@ export function ProfilePageClient() {
                     : "bg-transparent text-[#484848] hover:bg-black/[0.04]"
                 }`}
               >
-                <span>🎤 Artist Studio &amp; Inbox</span>
+                <span>Artist Studio &amp; Inbox</span>
               </button>
             )}
             <Link
@@ -1021,7 +1249,7 @@ export function ProfilePageClient() {
                 href="/admin"
                 className="flex h-[42px] items-center gap-[8px] rounded-[10px] bg-[#121c2e] px-[12px] text-[13px] font-extrabold text-[#00cbd5] no-underline hover:bg-[#1e2d48]"
               >
-                <span>🛡️ Admin Console</span>
+                <span>Admin Console</span>
               </Link>
             )}
           </nav>
@@ -1134,7 +1362,7 @@ export function ProfilePageClient() {
                         onClick={() => avatarInputRef.current?.click()}
                         className="absolute bottom-0 right-0 rounded-full bg-black px-[8px] py-[2px] text-[10px] font-bold text-white shadow"
                       >
-                        📷 Edit
+                        Edit
                       </button>
                       <input
                         ref={avatarInputRef}
@@ -1154,7 +1382,7 @@ export function ProfilePageClient() {
                           <VerifiedBadgeIcon className="h-[18px] w-[18px]" />
                         )}
                         <span className="rounded-full bg-[#f3e8ff] px-[10px] py-[3px] text-[11px] font-extrabold text-[#7c3aed]">
-                          👑 {displayTier}
+                          {displayTier}
                         </span>
                         {profile?.artistProfile?.company?.name && (
                           <span className="rounded-full bg-[#dffafb] px-[10px] py-[3px] text-[11px] font-extrabold text-[#008b94]">
@@ -1181,7 +1409,7 @@ export function ProfilePageClient() {
                       onClick={() => avatarInputRef.current?.click()}
                       className="h-[36px] rounded-full bg-[#f2f4f8] px-[14px] text-[12px] font-bold text-[#222222] hover:bg-[#e5e8ef]"
                     >
-                      {uploadingAvatar ? "Uploading..." : "📷 Upload Avatar"}
+                      {uploadingAvatar ? "Uploading..." : "Upload Avatar"}
                     </button>
                     {isArtistRole && (
                       <button
@@ -1189,7 +1417,7 @@ export function ProfilePageClient() {
                         onClick={() => setActiveTab("artist-studio")}
                         className="h-[36px] rounded-full bg-[#e9687e] px-[16px] text-[12px] font-bold text-white hover:opacity-90"
                       >
-                        🎤 Artist Studio
+                        Artist Studio
                       </button>
                     )}
                     <button
@@ -1267,7 +1495,7 @@ export function ProfilePageClient() {
                         : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
                     }`}
                   >
-                    📝 My Posts ({myPosts.length})
+                    My Posts ({myPosts.length})
                   </button>
                   <button
                     type="button"
@@ -1278,7 +1506,7 @@ export function ProfilePageClient() {
                         : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
                     }`}
                   >
-                    ✨ Following Feed ({followingPosts.length})
+                    Following Feed ({followingPosts.length})
                   </button>
                   <button
                     type="button"
@@ -1289,7 +1517,7 @@ export function ProfilePageClient() {
                         : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
                     }`}
                   >
-                    💌 My Sent Fan Letters ({mySentLetters.length})
+                    My Sent Fan Letters ({mySentLetters.length})
                   </button>
                   <button
                     type="button"
@@ -1300,7 +1528,7 @@ export function ProfilePageClient() {
                         : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
                     }`}
                   >
-                    🏛️ Joined Communities ({myCommunities.length})
+                    Joined Communities ({myCommunities.length})
                   </button>
                   <button
                     type="button"
@@ -1311,7 +1539,7 @@ export function ProfilePageClient() {
                         : "bg-[#dffafb] text-[#008b94] hover:opacity-90"
                     }`}
                   >
-                    🎟️ My Event Tickets ({myEventTickets.length})
+                    My Event Tickets ({myEventTickets.length})
                   </button>
                   {isArtistRole && (
                     <button
@@ -1323,7 +1551,7 @@ export function ProfilePageClient() {
                           : "bg-[#fce8ee] text-[#d6335a] hover:opacity-90"
                       }`}
                     >
-                      🎤 Artist Studio &amp; Inbox
+                      Artist Studio &amp; Inbox
                     </button>
                   )}
                 </div>
@@ -1366,7 +1594,7 @@ export function ProfilePageClient() {
                       <div className="flex flex-wrap items-center justify-between gap-[10px] rounded-[14px] bg-white px-[18px] py-[14px] shadow-sm">
                         <div>
                           <h2 className="m-0 text-[16px] font-extrabold text-black">
-                            ✨ Following Feed
+                            Following Feed
                           </h2>
                           <span className="text-[11px] text-[#8e8e8e]">
                             Latest posts from artists and fans you follow
@@ -1442,7 +1670,7 @@ export function ProfilePageClient() {
                     <div className="rounded-[16px] bg-white p-[20px] shadow-sm">
                       <div className="mb-[14px] flex items-center justify-between">
                         <h2 className="m-0 text-[16px] font-extrabold text-black">
-                          💌 My Sent Fan Letters ({mySentLetters.length})
+                          My Sent Fan Letters ({mySentLetters.length})
                         </h2>
                       </div>
 
@@ -1470,8 +1698,8 @@ export function ProfilePageClient() {
                                 </Link>
                                 <span className="rounded-[4px] bg-white/80 px-[6px] py-[2px] text-[10px] font-bold text-[#333333]">
                                   {letter.isPublic
-                                    ? "🌐 PUBLIC"
-                                    : "🔒 PRIVATE"}
+                                    ? "PUBLIC"
+                                    : "PRIVATE"}
                                 </span>
                               </div>
 
@@ -1503,7 +1731,7 @@ export function ProfilePageClient() {
                                     }}
                                     className="rounded-[6px] bg-white px-[8px] py-[4px] text-[11px] font-bold text-black shadow-sm"
                                   >
-                                    ✏️ Edit Letter
+                                    Edit Letter
                                   </button>
                                   <button
                                     type="button"
@@ -1512,7 +1740,7 @@ export function ProfilePageClient() {
                                     }
                                     className="rounded-[6px] bg-[#fff2f2] px-[8px] py-[4px] text-[11px] font-bold text-[#d63333]"
                                   >
-                                    🗑️ Delete
+                                    Delete
                                   </button>
                                 </div>
                               </div>
@@ -1527,7 +1755,7 @@ export function ProfilePageClient() {
                     <div className="rounded-[16px] bg-white p-[20px] shadow-sm">
                       <div className="mb-[14px] flex items-center justify-between">
                         <h2 className="m-0 text-[16px] font-extrabold text-black">
-                          🏛️ My Joined Communities ({myCommunities.length})
+                          My Joined Communities ({myCommunities.length})
                         </h2>
                       </div>
 
@@ -1593,7 +1821,7 @@ export function ProfilePageClient() {
                     <div className="rounded-[16px] bg-white p-[20px] shadow-sm">
                       <div className="mb-[14px] flex items-center justify-between">
                         <h2 className="m-0 text-[16px] font-extrabold text-black">
-                          🎟️ My Electronic Event Passes ({myEventTickets.length})
+                          My Electronic Event Passes ({myEventTickets.length})
                         </h2>
                       </div>
 
@@ -1631,10 +1859,10 @@ export function ProfilePageClient() {
                                     }`}
                                   >
                                     {ticket.status === "APPROVED"
-                                      ? "✓ APPROVED"
+                                      ? "APPROVED"
                                       : ticket.status === "REJECTED"
-                                        ? "✕ NOT SELECTED"
-                                        : "⏳ PENDING REVIEW"}
+                                        ? "NOT SELECTED"
+                                        : "PENDING REVIEW"}
                                   </span>
                                 </div>
                                 <Link
@@ -1669,7 +1897,7 @@ export function ProfilePageClient() {
                       <div className="rounded-[16px] border border-[#e9687e]/40 bg-white p-[22px] shadow-sm">
                         <div className="flex items-center justify-between">
                           <h2 className="m-0 text-[17px] font-extrabold text-black">
-                            🎤 Edit Official Artist Profile
+                            Edit Official Artist Profile
                           </h2>
                           {isArtistRole && (
                             <span className="rounded-full bg-[#fce8ee] px-[10px] py-[3px] text-[10px] font-extrabold text-[#d6335a]">
@@ -1740,12 +1968,268 @@ export function ProfilePageClient() {
                         </form>
                       </div>
 
+                      {/* My Livestreams & VOD Studio */}
+                      <div className="rounded-[16px] border border-[#00cbd5]/35 bg-white p-[22px] shadow-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-[10px]">
+                          <div>
+                            <h3 className="m-0 text-[16px] font-extrabold text-black">
+                              My Livestreams &amp; VOD Studio
+                            </h3>
+                            <span className="text-[11px] text-[#8e8e8e]">
+                              Manage your live rooms, replay recordings, chat locks, and visibility
+                            </span>
+                          </div>
+                          {isArtistRole && (
+                            <input
+                              type="text"
+                              value={liveKeyword}
+                              onChange={(e) => setLiveKeyword(e.target.value)}
+                              placeholder="Search my broadcasts..."
+                              className="h-[34px] rounded-full border border-[#dcdee4] bg-[#f7f8fa] px-[14px] text-[12px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                            />
+                          )}
+                        </div>
+
+                        {!isArtistRole ? (
+                          <p className="m-0 mt-[14px] rounded-[12px] bg-[#f7f8fa] p-[16px] text-[13px] text-[#666666]">
+                            Sign in with an official Artist account to manage your broadcasts and saved VOD replays.
+                          </p>
+                        ) : (
+                          <>
+                            <div className="mt-[14px] grid grid-cols-4 gap-[10px] max-[680px]:grid-cols-2">
+                              <div className="rounded-[12px] bg-[#f7f8fa] p-[12px]">
+                                <strong className="block text-[18px] font-extrabold text-black">
+                                  {liveDashboard?.totalBroadcasts ?? 0}
+                                </strong>
+                                <span className="text-[11px] font-semibold text-[#64748b]">
+                                  Total Broadcasts
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#f7f8fa] p-[12px]">
+                                <strong className="block text-[18px] font-extrabold text-[#008b94]">
+                                  {(liveDashboard?.totalViews ?? 0).toLocaleString()}
+                                </strong>
+                                <span className="text-[11px] font-semibold text-[#64748b]">
+                                  Peak Views
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#f7f8fa] p-[12px]">
+                                <strong className="block text-[18px] font-extrabold text-[#e9687e]">
+                                  {(liveDashboard?.totalHearts ?? 0).toLocaleString()}
+                                </strong>
+                                <span className="text-[11px] font-semibold text-[#64748b]">
+                                  Total Hearts
+                                </span>
+                              </div>
+                              <div className="rounded-[12px] bg-[#f7f8fa] p-[12px]">
+                                <strong className="block text-[18px] font-extrabold text-[#334155]">
+                                  {(liveDashboard?.totalMessages ?? 0).toLocaleString()}
+                                </strong>
+                                <span className="text-[11px] font-semibold text-[#64748b]">
+                                  Live Chat Messages
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="mt-[14px] flex flex-wrap items-center gap-[6px]">
+                              {(
+                                [
+                                  {
+                                    id: "ALL",
+                                    label: `All (${liveDashboard?.totalBroadcasts ?? 0})`,
+                                  },
+                                  {
+                                    id: "LIVE",
+                                    label: `LIVE (${liveDashboard?.liveCount ?? 0})`,
+                                  },
+                                  {
+                                    id: "SCHEDULED",
+                                    label: `Scheduled (${liveDashboard?.scheduledCount ?? 0})`,
+                                  },
+                                  {
+                                    id: "ENDED",
+                                    label: `Replays · VOD (${liveDashboard?.replayCount ?? 0})`,
+                                  },
+                                  {
+                                    id: "HIDDEN",
+                                    label: `Hidden (${liveDashboard?.hiddenCount ?? 0})`,
+                                  },
+                                ] as const
+                              ).map((pill) => (
+                                <button
+                                  key={pill.id}
+                                  type="button"
+                                  onClick={() => setLiveFilter(pill.id)}
+                                  className={`rounded-full px-[12px] py-[5px] text-[11px] font-bold transition-colors ${
+                                    liveFilter === pill.id
+                                      ? "bg-black text-white"
+                                      : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e5e8ef]"
+                                  }`}
+                                >
+                                  {pill.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            {loadingLiveDashboard ? (
+                              <p className="m-0 mt-[14px] py-[20px] text-center text-[13px] text-[#8e8e8e]">
+                                Loading your livestreams...
+                              </p>
+                            ) : (liveDashboard?.items?.items ??
+                                liveDashboard?.items?.content ??
+                                []).length === 0 ? (
+                              <p className="m-0 mt-[14px] rounded-[12px] bg-[#f7f8fa] p-[16px] text-center text-[13px] text-[#8e8e8e]">
+                                No broadcasts match this filter.
+                              </p>
+                            ) : (
+                              <div className="mt-[14px] space-y-[10px]">
+                                {(
+                                  liveDashboard?.items?.items ??
+                                  liveDashboard?.items?.content ??
+                                  []
+                                ).map((live) => {
+                                  const st = live.status?.toUpperCase();
+                                  const isHidden =
+                                    (live.visibility || "PUBLIC").toUpperCase() ===
+                                    "HIDDEN";
+                                  const roomSlug = resolveSlugForFandomName(
+                                    live.fandomName || "illit"
+                                  );
+                                  return (
+                                    <div
+                                      key={live.id}
+                                      className="flex flex-wrap items-center justify-between gap-[12px] rounded-[14px] border border-[#e2e8f0] bg-[#f8fafc] p-[12px]"
+                                    >
+                                      <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={
+                                            live.coverImageUrl ||
+                                            "/sites/weverse/artists/kep1er-logo.webp"
+                                          }
+                                          alt={live.title}
+                                          className="h-[58px] w-[104px] shrink-0 rounded-[10px] bg-[#0f172a] object-cover"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                          <div className="flex flex-wrap items-center gap-[6px]">
+                                            <span
+                                              className={`rounded-[5px] px-[7px] py-[2px] text-[10px] font-extrabold text-white ${
+                                                st === "LIVE"
+                                                  ? "bg-[#fe5b58]"
+                                                  : st === "SCHEDULED"
+                                                    ? "bg-[#7c3aed]"
+                                                    : "bg-[#0f172a]"
+                                              }`}
+                                            >
+                                              {st === "LIVE"
+                                                ? "LIVE"
+                                                : st === "SCHEDULED"
+                                                  ? "SCHEDULED"
+                                                  : "VOD"}
+                                            </span>
+                                            {live.fandomName && (
+                                              <span className="rounded-[5px] bg-[#e0f7f8] px-[7px] py-[2px] text-[10px] font-bold text-[#008b94]">
+                                                {live.fandomName}
+                                              </span>
+                                            )}
+                                            {isHidden && (
+                                              <span className="rounded-[5px] bg-[#475569] px-[7px] py-[2px] text-[10px] font-bold text-white">
+                                                HIDDEN
+                                              </span>
+                                            )}
+                                            {live.isFeatured && (
+                                              <span className="rounded-[5px] bg-[#008b94] px-[7px] py-[2px] text-[10px] font-bold text-white">
+                                                FEATURED
+                                              </span>
+                                            )}
+                                            {live.chatEnabled === false && (
+                                              <span className="rounded-[5px] bg-[#fee2e2] px-[7px] py-[2px] text-[10px] font-bold text-[#b91c1c]">
+                                                CHAT OFF
+                                              </span>
+                                            )}
+                                          </div>
+                                          <strong className="mt-[4px] block truncate text-[13px] font-extrabold text-black">
+                                            {live.title}
+                                          </strong>
+                                          <span className="block text-[11px] text-[#64748b]">
+                                            {live.peakViewers.toLocaleString()} views ·{" "}
+                                            {live.totalHearts.toLocaleString()} hearts ·{" "}
+                                            {live.durationLabel || "00:00"} ·{" "}
+                                            {formatDateTime(
+                                              live.startedAt || live.createdAt
+                                            )}
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex shrink-0 flex-wrap items-center gap-[6px]">
+                                        <Link
+                                          href={`/${roomSlug}?tab=LIVE`}
+                                          className="rounded-full bg-[#dffafb] px-[11px] py-[5px] text-[11px] font-bold text-[#008b94] no-underline hover:bg-[#c8f5f6]"
+                                        >
+                                          Open Room
+                                        </Link>
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditLiveModal(live)}
+                                          className="rounded-full bg-[#e2e8f0] px-[11px] py-[5px] text-[11px] font-bold text-[#0f172a] hover:bg-[#cbd5e1]"
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleToggleLiveVisibility(live)
+                                          }
+                                          className="rounded-full bg-[#f1f5f9] px-[11px] py-[5px] text-[11px] font-bold text-[#334155] hover:bg-[#e2e8f0]"
+                                        >
+                                          {isHidden ? "Publish" : "Hide"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleToggleLiveChat(live)
+                                          }
+                                          className="rounded-full bg-[#f1f5f9] px-[11px] py-[5px] text-[11px] font-bold text-[#334155] hover:bg-[#e2e8f0]"
+                                        >
+                                          {live.chatEnabled === false
+                                            ? "Unlock Chat"
+                                            : "Lock Chat"}
+                                        </button>
+                                        {st === "ENDED" && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleDownloadArtistVod(live)
+                                            }
+                                            className="rounded-full bg-[#e0f2fe] px-[11px] py-[5px] text-[11px] font-bold text-[#0369a1] hover:bg-[#bae6fd]"
+                                          >
+                                            Download VOD
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeleteLive(live)}
+                                          className="rounded-full bg-[#fff1f2] px-[11px] py-[5px] text-[11px] font-bold text-[#e11d48] hover:bg-[#ffe4e6]"
+                                        >
+                                          Delete
+                                        </button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+
                       {/* Artist Fan Letter Inbox */}
                       <div className="rounded-[16px] bg-white p-[22px] shadow-sm">
                         <div className="flex flex-wrap items-center justify-between gap-[10px]">
                           <div>
                             <h3 className="m-0 text-[16px] font-extrabold text-black">
-                              📬 Artist Fan Letter Inbox ({artistInbox.length})
+                              Artist Fan Letter Inbox ({artistInbox.length})
                             </h3>
                             <span className="text-[11px] text-[#8e8e8e]">
                               Read public and private fan letters sent to you
@@ -1800,8 +2284,8 @@ export function ProfilePageClient() {
                                   </Link>
                                   <span className="rounded-[4px] bg-white/85 px-[6px] py-[2px] text-[10px] font-bold text-[#d6335a]">
                                     {l.isPublic
-                                      ? "🌐 PUBLIC"
-                                      : "🔒 PRIVATE LETTER"}
+                                      ? "PUBLIC"
+                                      : "PRIVATE LETTER"}
                                   </span>
                                 </div>
                                 <p className="mb-0 mt-[8px] text-[13px] leading-[19px] text-[#222222]">
@@ -1821,7 +2305,7 @@ export function ProfilePageClient() {
                   {/* Form 1: Edit Personal Profile */}
                   <section className="rounded-[16px] border border-black/[0.06] bg-white p-[20px] shadow-sm">
                     <h2 className="m-0 text-[16px] font-extrabold text-black">
-                      ✏️ Edit Personal Profile
+                      Edit Personal Profile
                     </h2>
                     <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
                       Update your display name and profile picture
@@ -1885,7 +2369,7 @@ export function ProfilePageClient() {
                   {/* Form 2: Change Password */}
                   <section className="rounded-[16px] border border-black/[0.06] bg-white p-[20px] shadow-sm">
                     <h2 className="m-0 text-[16px] font-extrabold text-black">
-                      🔒 Change Password
+                      Change Password
                     </h2>
                     <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
                       Keep your account secure by updating your password
@@ -1977,7 +2461,7 @@ export function ProfilePageClient() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="m-0 text-[18px] font-extrabold text-black">
-                  👥 Followers &amp; Following
+                  Followers &amp; Following
                 </h2>
               </div>
               <button
@@ -2103,7 +2587,7 @@ export function ProfilePageClient() {
           >
             <div className="flex items-center justify-between">
               <h2 className="m-0 text-[18px] font-extrabold text-black">
-                ✏️ Edit Fan Letter to {editingLetter.recipient?.stageName}
+                Edit Fan Letter to {editingLetter.recipient?.stageName}
               </h2>
               <button
                 type="button"
@@ -2132,7 +2616,7 @@ export function ProfilePageClient() {
                         : "border-black/10 bg-white text-[#666666]"
                     }`}
                   >
-                    🌐 Public Wall
+                    Public Wall
                   </button>
                   <button
                     type="button"
@@ -2143,7 +2627,7 @@ export function ProfilePageClient() {
                         : "border-black/10 bg-white text-[#666666]"
                     }`}
                   >
-                    🔒 Private
+                    Private
                   </button>
                 </div>
               </div>
@@ -2188,7 +2672,7 @@ export function ProfilePageClient() {
           >
             <div className="flex items-center justify-between">
               <h2 className="m-0 text-[16px] font-extrabold text-black">
-                ❤️ People Who Liked This Post
+                People Who Liked This Post
               </h2>
               <button
                 type="button"
@@ -2237,6 +2721,250 @@ export function ProfilePageClient() {
                   </Link>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Livestream Modal (Artist Studio) */}
+      {editingLive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Broadcast"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-[18px] backdrop-blur-sm"
+        >
+          <div className="max-h-[92vh] w-full max-w-[600px] overflow-y-auto rounded-[22px] bg-white p-[24px] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-[12px]">
+              <h2 className="m-0 text-[18px] font-extrabold text-[#0f172a]">
+                Edit Broadcast &amp; VOD Details
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingLive(null)}
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full bg-[#f1f5f9] text-[15px] font-bold text-[#334155] hover:bg-[#e2e8f0]"
+              >
+                ×
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveLiveEdit(e)}
+              className="mt-[16px] space-y-[14px]"
+            >
+              <div>
+                <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                  Broadcast Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={220}
+                  value={editLiveTitle}
+                  onChange={(e) => setEditLiveTitle(e.target.value)}
+                  className="h-[40px] w-full rounded-[10px] border border-[#cbd5e1] px-[12px] text-[13px] outline-none focus:border-[#00cbd5]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={editLiveDesc}
+                  onChange={(e) => setEditLiveDesc(e.target.value)}
+                  className="w-full rounded-[10px] border border-[#cbd5e1] p-[12px] text-[13px] outline-none focus:border-[#00cbd5]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-[12px] max-[540px]:grid-cols-1">
+                <div>
+                  <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                    Visibility
+                  </label>
+                  <select
+                    value={editLiveVisibility}
+                    onChange={(e) =>
+                      setEditLiveVisibility(
+                        e.target.value === "HIDDEN" ? "HIDDEN" : "PUBLIC"
+                      )
+                    }
+                    className="h-[40px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-[12px] text-[13px] outline-none focus:border-[#00cbd5]"
+                  >
+                    <option value="PUBLIC">PUBLIC (Visible to Fans)</option>
+                    <option value="HIDDEN">HIDDEN (Artist / Admin Only)</option>
+                  </select>
+                </div>
+
+                {editingLive.status?.toUpperCase() === "SCHEDULED" && (
+                  <div>
+                    <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                      Scheduled Start Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={editLiveScheduledAt}
+                      onChange={(e) => setEditLiveScheduledAt(e.target.value)}
+                      className="h-[40px] w-full rounded-[10px] border border-[#cbd5e1] px-[12px] text-[13px] outline-none focus:border-[#00cbd5]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                  Cover Thumbnail URL
+                </label>
+                <div className="flex flex-wrap items-center gap-[8px]">
+                  <input
+                    type="text"
+                    value={editLiveCover}
+                    onChange={(e) => setEditLiveCover(e.target.value)}
+                    placeholder="https://..."
+                    className="h-[38px] min-w-[180px] flex-1 rounded-[10px] border border-[#cbd5e1] px-[12px] text-[12px] outline-none focus:border-[#00cbd5]"
+                  />
+                  <input
+                    ref={liveCoverInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleLiveCoverUpload(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingLiveCover}
+                    onClick={() => liveCoverInputRef.current?.click()}
+                    className="h-[38px] rounded-[10px] bg-[#f1f5f9] px-[12px] text-[12px] font-bold text-[#0f172a] hover:bg-[#e2e8f0] disabled:opacity-60"
+                  >
+                    {uploadingLiveCover ? "Uploading..." : "Upload Image"}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-[5px] block text-[12px] font-bold text-[#334155]">
+                  Replay VOD Source
+                </label>
+                <div className="flex flex-wrap items-center gap-[8px]">
+                  <select
+                    value={editLiveProvider}
+                    onChange={(e) =>
+                      setEditLiveProvider(
+                        e.target.value as LivestreamProviderType
+                      )
+                    }
+                    className="h-[38px] rounded-[10px] border border-[#cbd5e1] bg-white px-[10px] text-[12px] font-semibold outline-none focus:border-[#00cbd5]"
+                  >
+                    <option value="MP4">MP4 / WebM</option>
+                    <option value="YOUTUBE">YouTube</option>
+                    <option value="HLS">HLS</option>
+                    <option value="WEBCAM">WebRTC</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={editLivePlayback}
+                    onChange={(e) => setEditLivePlayback(e.target.value)}
+                    placeholder="https://..."
+                    className="h-[38px] min-w-[160px] flex-1 rounded-[10px] border border-[#cbd5e1] px-[12px] text-[12px] outline-none focus:border-[#00cbd5]"
+                  />
+                  <input
+                    ref={liveVodInputRef}
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => void handleLiveVodUpload(e)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingLiveVod}
+                    onClick={() => liveVodInputRef.current?.click()}
+                    className="h-[38px] rounded-[10px] bg-[#dffafb] px-[12px] text-[12px] font-bold text-[#008b94] hover:bg-[#c8f5f6] disabled:opacity-60"
+                  >
+                    {uploadingLiveVod ? "Uploading..." : "Upload Video"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-[16px] rounded-[12px] bg-[#f8fafc] p-[12px]">
+                <label className="flex cursor-pointer items-center gap-[8px] text-[12px] font-bold text-[#0f172a]">
+                  <input
+                    type="checkbox"
+                    checked={editLiveChatEnabled}
+                    onChange={(e) => setEditLiveChatEnabled(e.target.checked)}
+                    className="h-[15px] w-[15px] accent-[#00cbd5]"
+                  />
+                  <span>Allow Live Chat</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-[8px] text-[12px] font-bold text-[#0f172a]">
+                  <input
+                    type="checkbox"
+                    checked={editLiveFeatured}
+                    onChange={(e) => setEditLiveFeatured(e.target.checked)}
+                    className="h-[15px] w-[15px] accent-[#00cbd5]"
+                  />
+                  <span>Feature as Spotlight Replay</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-[10px] pt-[4px]">
+                <button
+                  type="button"
+                  onClick={() => setEditingLive(null)}
+                  className="rounded-full bg-[#f1f5f9] px-[16px] py-[9px] text-[12px] font-bold text-[#475569] hover:bg-[#e2e8f0]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    savingLiveEdit || uploadingLiveCover || uploadingLiveVod
+                  }
+                  className="rounded-full bg-[#00cbd5] px-[20px] py-[9px] text-[12px] font-extrabold text-white hover:bg-[#00b8c1] disabled:opacity-60"
+                >
+                  {savingLiveEdit ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Livestream Confirmation Modal (Artist Studio) */}
+      {confirmDeleteLive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete Broadcast Confirmation"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-[18px] backdrop-blur-sm"
+        >
+          <div className="w-full max-w-[440px] rounded-[20px] bg-white p-[24px] shadow-2xl">
+            <h3 className="m-0 text-[17px] font-extrabold text-[#0f172a]">
+              Delete Broadcast Permanently?
+            </h3>
+            <p className="mb-0 mt-[10px] text-[13px] leading-[19px] text-[#475569]">
+              Deleting <strong>&quot;{confirmDeleteLive.title}&quot;</strong>{" "}
+              permanently removes the broadcast record, chat history, and stored
+              VOD assets. This cannot be undone.
+            </p>
+            <div className="mt-[18px] flex items-center justify-end gap-[10px]">
+              <button
+                type="button"
+                disabled={deletingLive}
+                onClick={() => setConfirmDeleteLive(null)}
+                className="rounded-full bg-[#f1f5f9] px-[16px] py-[9px] text-[12px] font-bold text-[#475569] hover:bg-[#e2e8f0]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingLive}
+                onClick={() => void handleConfirmDeleteLive()}
+                className="rounded-full bg-[#e11d48] px-[18px] py-[9px] text-[12px] font-extrabold text-white hover:bg-[#be123c] disabled:opacity-60"
+              >
+                {deletingLive ? "Deleting..." : "Delete Forever"}
+              </button>
             </div>
           </div>
         </div>

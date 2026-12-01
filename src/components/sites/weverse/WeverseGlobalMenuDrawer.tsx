@@ -109,7 +109,7 @@ export function WeverseGlobalMenuDrawer({
                   onClick={onClose}
                   className="mt-[10px] flex items-center justify-between rounded-[8px] bg-[#dffafb]/70 px-[10px] py-[8px] text-[12px] font-bold text-[#008b94] no-underline shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:bg-[#dffafb]"
                 >
-                  <span>👤 My Profile &amp; Settings</span>
+                  <span>My Profile &amp; Settings</span>
                   <span>→</span>
                 </Link>
 
@@ -119,7 +119,7 @@ export function WeverseGlobalMenuDrawer({
                     onClick={onClose}
                     className="mt-[8px] flex items-center justify-between rounded-[8px] bg-[#121c2e] px-[10px] py-[8px] text-[12px] font-extrabold text-[#00cbd5] no-underline shadow-sm hover:bg-[#1e2d48]"
                   >
-                    <span>🛡️ Admin Console</span>
+                    <span>Admin Console</span>
                     <span>→</span>
                   </Link>
                 )}
