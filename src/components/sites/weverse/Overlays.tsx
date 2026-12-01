@@ -347,10 +347,15 @@ export function LoginPromptModal({
     setErrorMessage(null);
   };
 
-  const fillQuickAccount = (presetEmail: string, presetPass = "123456") => {
+  const demoLoginEnabled =
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" &&
+    Boolean(process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD);
+
+  const fillQuickAccount = (presetEmail: string) => {
+    const demoPass = process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD || "";
     setMode("login");
     setEmail(presetEmail);
-    setPassword(presetPass);
+    setPassword(demoPass);
     setErrorMessage(null);
   };
 
@@ -370,8 +375,8 @@ export function LoginPromptModal({
         setErrorMessage("Nickname must be at least 2 characters.");
         return;
       }
-      if (password.length < 6) {
-        setErrorMessage("Password must be at least 6 characters.");
+      if (password.length < 8) {
+        setErrorMessage("Password must be at least 8 characters.");
         return;
       }
       if (password !== confirmPassword) {
@@ -603,10 +608,10 @@ export function LoginPromptModal({
             </div>
           )}
 
-          {mode === "login" && (
+          {mode === "login" && demoLoginEnabled && (
             <div className="rounded-[10px] bg-[#f7f8fa] p-[10px]">
               <span className="block text-[11px] font-bold text-[#666666]">
-                Quick Fill Test Accounts (Pass: 123456):
+                Quick Fill Test Accounts:
               </span>
               <div className="mt-[6px] flex flex-wrap gap-[6px]">
                 <button

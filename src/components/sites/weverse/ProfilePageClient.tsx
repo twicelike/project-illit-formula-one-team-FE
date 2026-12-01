@@ -78,6 +78,7 @@ function formatDateTime(iso?: string | null): string {
 export function ProfilePageClient() {
   const {
     user,
+    authHydrated,
     allArtistsCatalog,
     joinedSlugs,
     toggleJoinCommunity,
@@ -204,6 +205,7 @@ export function ProfilePageClient() {
     .filter((a): a is (typeof allArtistsCatalog)[number] => Boolean(a));
 
   const loadAllProfileData = useCallback(async () => {
+    if (!authHydrated) return;
     const tokens = getStoredTokens();
     if (!tokens?.accessToken) {
       if (user) {
@@ -254,14 +256,14 @@ export function ProfilePageClient() {
     } finally {
       setLoadingProfile(false);
     }
-  }, [user]);
+  }, [authHydrated, user]);
 
   useEffect(() => {
     void loadAllProfileData();
   }, [loadAllProfileData, user?.id]);
 
   const loadFollowingFeed = useCallback(async () => {
-    if (!getStoredTokens()?.accessToken) return;
+    if (!authHydrated || !getStoredTokens()?.accessToken) return;
     try {
       const page = await postApi.getFollowingFeed({
         artistOnly: followingArtistOnly,
@@ -272,14 +274,14 @@ export function ProfilePageClient() {
     } catch {
       // Ignore
     }
-  }, [followingArtistOnly, followingMediaOnly]);
+  }, [authHydrated, followingArtistOnly, followingMediaOnly]);
 
   useEffect(() => {
     void loadFollowingFeed();
   }, [loadFollowingFeed, user?.id]);
 
   const loadArtistInbox = useCallback(async () => {
-    if (!isArtistRole || !getStoredTokens()?.accessToken) return;
+    if (!authHydrated || !isArtistRole || !getStoredTokens()?.accessToken) return;
     try {
       const page = await fanLetterApi.getArtistInbox({
         visibility: inboxVisibility,
@@ -289,14 +291,14 @@ export function ProfilePageClient() {
     } catch {
       // Ignore
     }
-  }, [isArtistRole, inboxVisibility]);
+  }, [authHydrated, isArtistRole, inboxVisibility]);
 
   useEffect(() => {
     void loadArtistInbox();
   }, [loadArtistInbox]);
 
   const loadArtistLiveDashboard = useCallback(async () => {
-    if (!isArtistRole || !getStoredTokens()?.accessToken) return;
+    if (!authHydrated || !isArtistRole || !getStoredTokens()?.accessToken) return;
     setLoadingLiveDashboard(true);
     try {
       const dash = await livestreamApi.getMyDashboard({
@@ -624,8 +626,8 @@ export function ProfilePageClient() {
       showToast("Please enter your current password.");
       return;
     }
-    if (newPassword.length < 6) {
-      showToast("New password must be at least 6 characters.");
+    if (newPassword.length < 8) {
+      showToast("New password must be at least 8 characters.");
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -1375,6 +1377,7 @@ export function ProfilePageClient() {
                         <img
                           src={displayAvatar}
                           alt={displayName}
+                          referrerPolicy="no-referrer"
                           className="h-full w-full rounded-full border-2 border-[#00cbd5] object-cover"
                         />
                       ) : (
@@ -2134,6 +2137,7 @@ export function ProfilePageClient() {
                                             "/sites/weverse/artists/kep1er-logo.webp"
                                           }
                                           alt={live.title}
+                                          referrerPolicy="no-referrer"
                                           className="h-[58px] w-[104px] shrink-0 rounded-[10px] bg-[#0f172a] object-cover"
                                         />
                                         <div className="min-w-0 flex-1">
@@ -2428,7 +2432,7 @@ export function ProfilePageClient() {
                           required
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="At least 6 characters"
+                          placeholder="At least 8 characters"
                           className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
                       </div>

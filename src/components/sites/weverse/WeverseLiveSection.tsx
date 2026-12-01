@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  getStoredTokens,
   livestreamApi,
   postApi,
   type LivestreamDto,
@@ -572,14 +573,44 @@ export function WeverseLiveSection({
 
     // 2. Connect Server-Sent Events (SseEmitter) for real-time Chat, Hearts, Viewers & WebRTC
     let es: EventSource | null = null;
-    try {
-      const sseUrl = livestreamApi.getEventStreamUrl(
-        liveId,
-        clientIdRef.current
-      );
-      es = new EventSource(sseUrl);
+    void (async () => {
+      try {
+        const isHiddenStream =
+          (activeLive.visibility || "PUBLIC").toUpperCase() === "HIDDEN";
+        const sseTicket =
+          isHiddenStream && getStoredTokens()?.accessToken
+            ? await livestreamApi.createSseTicket(liveId)
+            : null;
+        if (closed) return;
 
-      es.addEventListener("CHAT_MESSAGE", (ev) => {
+        const sseUrl = livestreamApi.getEventStreamUrl(liveId, sseTicket);
+        es = new EventSource(sseUrl);
+
+        es.addEventListener("CONNECTED", (ev) => {
+          try {
+            const conn = JSON.parse((ev as MessageEvent).data) as {
+              clientId?: string;
+            };
+            if (conn.clientId) {
+              clientIdRef.current = conn.clientId;
+            }
+          } catch {
+            // ignore
+          }
+          if (
+            activeLive.provider?.toUpperCase() === "WEBCAM" &&
+            getStoredTokens()?.accessToken &&
+            !localMediaStreamRef.current &&
+            !closed
+          ) {
+            void livestreamApi.relaySignal(liveId, {
+              type: "VIEWER_JOIN",
+              senderId: clientIdRef.current,
+            });
+          }
+        });
+
+        es.addEventListener("CHAT_MESSAGE", (ev) => {
         try {
           const msg = JSON.parse(
             (ev as MessageEvent).data
@@ -750,7 +781,7 @@ export function WeverseLiveSection({
             });
 
             pc.onicecandidate = (iceEv) => {
-              if (iceEv.candidate) {
+              if (iceEv.candidate && getStoredTokens()?.accessToken) {
                 void livestreamApi.relaySignal(liveId, {
                   type: "ICE_CANDIDATE",
                   senderId: clientIdRef.current,
@@ -762,12 +793,14 @@ export function WeverseLiveSection({
 
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
-            await livestreamApi.relaySignal(liveId, {
-              type: "OFFER",
-              senderId: clientIdRef.current,
-              targetId: viewerId,
-              payload: { sdp: offer },
-            });
+            if (getStoredTokens()?.accessToken) {
+              await livestreamApi.relaySignal(liveId, {
+                type: "OFFER",
+                senderId: clientIdRef.current,
+                targetId: viewerId,
+                payload: { sdp: offer },
+              });
+            }
           } else if (
             sig.type === "OFFER" &&
             !localMediaStreamRef.current &&
@@ -789,7 +822,7 @@ export function WeverseLiveSection({
             };
 
             pc.onicecandidate = (iceEv) => {
-              if (iceEv.candidate) {
+              if (iceEv.candidate && getStoredTokens()?.accessToken) {
                 void livestreamApi.relaySignal(liveId, {
                   type: "ICE_CANDIDATE",
                   senderId: clientIdRef.current,
@@ -804,12 +837,14 @@ export function WeverseLiveSection({
               await pc.setRemoteDescription(new RTCSessionDescription(sdpOffer));
               const answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
-              await livestreamApi.relaySignal(liveId, {
-                type: "ANSWER",
-                senderId: clientIdRef.current,
-                targetId: broadcasterId,
-                payload: { sdp: answer },
-              });
+              if (getStoredTokens()?.accessToken) {
+                await livestreamApi.relaySignal(liveId, {
+                  type: "ANSWER",
+                  senderId: clientIdRef.current,
+                  targetId: broadcasterId,
+                  payload: { sdp: answer },
+                });
+              }
             }
           } else if (sig.type === "ANSWER") {
             const pc = peerConnectionsRef.current.get(sig.senderId);
@@ -830,21 +865,10 @@ export function WeverseLiveSection({
           // ignore WebRTC handshake errors
         }
       });
-
-      // Announce viewer join for WebRTC rooms
-      if (activeLive.provider?.toUpperCase() === "WEBCAM") {
-        setTimeout(() => {
-          if (!closed && !localMediaStreamRef.current) {
-            void livestreamApi.relaySignal(liveId, {
-              type: "VIEWER_JOIN",
-              senderId: clientIdRef.current,
-            });
-          }
-        }, 700);
+      } catch {
+        // SSE fallback
       }
-    } catch {
-      // SSE fallback
-    }
+    })();
 
     return () => {
       closed = true;
@@ -1536,6 +1560,7 @@ export function WeverseLiveSection({
               <img
                 src={spotlightLive.coverImageUrl || defaultCoverImage}
                 alt={spotlightLive.title}
+                referrerPolicy="no-referrer"
                 className="absolute inset-0 h-full w-full object-cover opacity-55 transition-transform duration-300 group-hover:scale-[1.03]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#090d16]/90 via-[#090d16]/25 to-[#090d16]/70" />
@@ -1787,6 +1812,7 @@ export function WeverseLiveSection({
                   <img
                     src={item.coverImageUrl || defaultCoverImage}
                     alt={item.title}
+                    referrerPolicy="no-referrer"
                     className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/45" />
@@ -2086,6 +2112,7 @@ export function WeverseLiveSection({
                       <img
                         src={activeLive.coverImageUrl || defaultCoverImage}
                         alt={activeLive.title}
+                        referrerPolicy="no-referrer"
                         className="absolute inset-0 h-full w-full object-cover opacity-35"
                       />
                       <div className="relative z-10 max-w-[480px] rounded-[18px] border border-[#334155] bg-[#1a2337]/95 p-[24px] shadow-lg">
@@ -2347,6 +2374,7 @@ export function WeverseLiveSection({
                     <img
                       src={activeLive.artistAvatar || defaultCoverImage}
                       alt={activeLive.artistStageName}
+                      referrerPolicy="no-referrer"
                       className="h-[44px] w-[44px] rounded-full object-cover ring-2 ring-[#00cbd5]"
                     />
                     <div>

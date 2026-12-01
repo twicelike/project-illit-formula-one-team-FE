@@ -78,6 +78,7 @@ export interface CartItem {
 
 interface WeverseAppContextValue {
   user: DemoUser | null;
+  authHydrated: boolean;
   backendConnected: boolean;
   fandomsBySlug: Record<string, FandomSummaryDto>;
   allArtistsCatalog: FeaturedArtist[];
@@ -270,6 +271,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   } = persisted;
 
   const [backendConnected, setBackendConnected] = useState(false);
+  const [authHydrated, setAuthHydrated] = useState(false);
   const [fandomsBySlug, setFandomsBySlug] = useState<
     Record<string, FandomSummaryDto>
   >({});
@@ -377,7 +379,10 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      const tokens = getStoredTokens();
+      let tokens = getStoredTokens();
+      if (!tokens?.accessToken) {
+        tokens = await authApi.restoreSession();
+      }
       if (tokens?.accessToken) {
         try {
           const profile = await authApi.getMyProfile();
@@ -412,8 +417,11 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
             updateClientStore((prev) => ({ ...prev, user: null }));
           }
         }
+      } else if (active) {
+        updateClientStore((prev) => (prev.user ? { ...prev, user: null } : prev));
       }
       if (active) {
+        setAuthHydrated(true);
         await refreshCommunitiesFromBackend();
       }
     })();
@@ -775,6 +783,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     <WeverseAppContext.Provider
       value={{
         user,
+        authHydrated,
         backendConnected,
         fandomsBySlug,
         allArtistsCatalog,

@@ -63,6 +63,7 @@ function formatDateTime(iso?: string | null): string {
 export function AdminConsoleClient() {
   const {
     user,
+    authHydrated,
     allArtistsCatalog,
     loginWithCredentials,
     refreshCommunitiesFromBackend,
@@ -141,7 +142,7 @@ export function AdminConsoleClient() {
 
   const [artistEmail, setArtistEmail] = useState("");
   const [artistLegalName, setArtistLegalName] = useState("");
-  const [artistPassword, setArtistPassword] = useState("123456");
+  const [artistPassword, setArtistPassword] = useState("");
   const [artistStageName, setArtistStageName] = useState("");
   const [artistBio, setArtistBio] = useState("");
   const [artistAvatar, setArtistAvatar] = useState(
@@ -207,28 +208,9 @@ export function AdminConsoleClient() {
 
   const isAdmin = user?.role?.toUpperCase() === "ADMIN";
 
-  const handleQuickAdminLogin = async () => {
-    setSwitchingAdmin(true);
-    try {
-      await loginWithCredentials({
-        email: "admin@weverse.local",
-        password: "123456",
-      });
-      showToast("Signed in as Weverse Admin");
-    } catch (err) {
-      showToast(
-        err instanceof Error
-          ? err.message
-          : "Could not sign in as Admin. Please check backend connection."
-      );
-    } finally {
-      setSwitchingAdmin(false);
-    }
-  };
-
   // Load core admin datasets
   const loadAdminOverview = useCallback(async () => {
-    if (!isAdmin || !getStoredTokens()?.accessToken) return;
+    if (!authHydrated || !isAdmin || !getStoredTokens()?.accessToken) return;
     setLoadingData(true);
     try {
       const [compList, fandomPage, artistPage, tplList] = await Promise.all([
@@ -303,6 +285,7 @@ export function AdminConsoleClient() {
       setLoadingData(false);
     }
   }, [
+    authHydrated,
     isAdmin,
     fandomStatusFilter,
     fandomCompanyFilter,
@@ -317,7 +300,7 @@ export function AdminConsoleClient() {
 
   // Load moderation datasets
   const loadModerationData = useCallback(async () => {
-    if (!isAdmin || !getStoredTokens()?.accessToken) return;
+    if (!authHydrated || !isAdmin || !getStoredTokens()?.accessToken) return;
     try {
       const [uPage, pPage, lPage, livePage] = await Promise.all([
         adminApi
@@ -365,6 +348,7 @@ export function AdminConsoleClient() {
       // Ignore
     }
   }, [
+    authHydrated,
     isAdmin,
     userRoleFilter,
     postFandomFilter,
@@ -805,6 +789,10 @@ export function AdminConsoleClient() {
       showToast("Please fill in stage name, legal name, email, and agency.");
       return;
     }
+    if (artistPassword.trim().length < 8) {
+      showToast("Artist account password must be at least 8 characters.");
+      return;
+    }
     setCreatingArtist(true);
     try {
       const debutIso = artistDebutDate
@@ -813,7 +801,7 @@ export function AdminConsoleClient() {
       const created = await adminApi.createArtistAccount({
         email: artistEmail.trim(),
         name: artistLegalName.trim(),
-        password: artistPassword || "123456",
+        password: artistPassword.trim(),
         stageName: artistStageName.trim(),
         bio:
           artistBio.trim() ||
@@ -1656,9 +1644,10 @@ export function AdminConsoleClient() {
                         <input
                           type="text"
                           required
+                          minLength={8}
                           value={artistPassword}
                           onChange={(e) => setArtistPassword(e.target.value)}
-                          placeholder="At least 6 characters"
+                          placeholder="At least 8 characters"
                           className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
                       </div>
@@ -3114,6 +3103,7 @@ export function AdminConsoleClient() {
                                     "/sites/weverse/artists/kep1er-logo.webp"
                                   }
                                   alt={live.title}
+                                  referrerPolicy="no-referrer"
                                   className="h-[62px] w-[110px] shrink-0 rounded-[10px] bg-[#0f172a] object-cover"
                                 />
                                 <div className="min-w-0 flex-1">

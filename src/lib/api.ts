@@ -329,32 +329,22 @@ export class ApiError extends Error {
   }
 }
 
+let inMemoryAccessToken: string | null = null;
+
 export function getStoredTokens(): StoredTokens | null {
   if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredTokens>;
-    if (parsed.accessToken && parsed.refreshToken) {
-      return {
-        accessToken: parsed.accessToken,
-        refreshToken: parsed.refreshToken,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  if (!inMemoryAccessToken) return null;
+  return {
+    accessToken: inMemoryAccessToken,
+    refreshToken: "",
+  };
 }
 
 export function setStoredTokens(tokens: StoredTokens | null): void {
+  inMemoryAccessToken = tokens?.accessToken ?? null;
   if (typeof window === "undefined") return;
   try {
-    if (!tokens) {
-      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens));
-    }
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -406,17 +396,14 @@ export function resolveSlugForFandomName(fandomName: string): string {
 let refreshPromise: Promise<StoredTokens | null> | null = null;
 
 async function tryRefreshTokens(): Promise<StoredTokens | null> {
-  const current = getStoredTokens();
-  if (!current?.refreshToken) return null;
-
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: current.refreshToken }),
       });
       if (!res.ok) {
         setStoredTokens(null);
@@ -429,7 +416,7 @@ async function tryRefreshTokens(): Promise<StoredTokens | null> {
       }
       const next: StoredTokens = {
         accessToken: payload.data.accessToken,
-        refreshToken: payload.data.refreshToken || current.refreshToken,
+        refreshToken: "",
       };
       setStoredTokens(next);
       return next;
@@ -458,15 +445,20 @@ async function request<T>(
     headers.set("Authorization", `Bearer ${tokens.accessToken}`);
   }
 
+  const credentials = path.startsWith("/auth/")
+    ? "include"
+    : options.credentials;
+
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    ...(credentials ? { credentials } : {}),
     headers,
   });
 
   if (
     res.status === 401 &&
     allowRetry &&
-    tokens?.refreshToken &&
+    tokens?.accessToken &&
     !path.startsWith("/auth/login") &&
     !path.startsWith("/auth/register") &&
     !path.startsWith("/auth/refresh")
@@ -483,6 +475,7 @@ async function request<T>(
       retryHeaders.set("Authorization", `Bearer ${refreshed.accessToken}`);
       const retryRes = await fetch(`${API_BASE_URL}${path}`, {
         ...options,
+        ...(credentials ? { credentials } : {}),
         headers: retryHeaders,
       });
       return parseApiResponse<T>(retryRes);
@@ -560,19 +553,24 @@ export const authApi = {
     return data;
   },
 
+  async restoreSession(): Promise<StoredTokens | null> {
+    return tryRefreshTokens();
+  },
+
   async logout(): Promise<void> {
     const tokens = getStoredTokens();
     try {
-      if (tokens?.accessToken) {
-        await request<void>(
-          "/auth/logout",
-          {
-            method: "POST",
-            body: JSON.stringify({ refreshToken: tokens.refreshToken }),
-          },
-          false
-        );
-      }
+      await request<void>(
+        "/auth/logout",
+        {
+          method: "POST",
+          credentials: "include",
+          ...(tokens?.accessToken ? {} : {}),
+        },
+        false
+      );
+    } catch {
+      // Ignore logout network error
     } finally {
       setStoredTokens(null);
     }
@@ -2444,10 +2442,27 @@ function removeLocalLiveMessages(liveId: number): void {
 }
 
 export const livestreamApi = {
-  getEventStreamUrl(liveId: number, clientId: string): string {
-    return `${API_BASE_URL}/livestreams/${liveId}/events?clientId=${encodeURIComponent(
-      clientId
-    )}`;
+  getEventStreamUrl(liveId: number, ticket?: string | null): string {
+    if (ticket && ticket.trim()) {
+      return `${API_BASE_URL}/livestreams/${liveId}/events?ticket=${encodeURIComponent(
+        ticket.trim()
+      )}`;
+    }
+    return `${API_BASE_URL}/livestreams/${liveId}/events`;
+  },
+
+  async createSseTicket(liveId: number): Promise<string | null> {
+    try {
+      const res = await request<{ ticket: string }>(
+        `/livestreams/${liveId}/events-ticket`,
+        {
+          method: "POST",
+        }
+      );
+      return res?.ticket ?? null;
+    } catch {
+      return null;
+    }
   },
 
   async listLivestreams(params?: {
