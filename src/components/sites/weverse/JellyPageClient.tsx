@@ -11,6 +11,7 @@ import {
   WeverseMarkSquareIcon,
 } from "./icons";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
@@ -46,14 +47,17 @@ export function JellyPageClient() {
           </strong>
         </div>
 
-        <button
-          type="button"
-          onClick={openDmHome}
-          aria-label="Open Weverse DM"
-          className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
-        >
-          <DmMessageIcon className="h-[24px] w-[24px]" />
-        </button>
+        <div className="flex items-center gap-[4px]">
+          <NotificationBellButton variant="light" />
+          <button
+            type="button"
+            onClick={openDmHome}
+            aria-label="Open Weverse DM"
+            className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
+          >
+            <DmMessageIcon className="h-[24px] w-[24px]" />
+          </button>
+        </div>
       </header>
 
       <WeverseGlobalMenuDrawer

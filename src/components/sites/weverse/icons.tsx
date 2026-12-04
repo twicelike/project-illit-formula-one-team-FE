@@ -804,3 +804,33 @@ export function CheckCircleIcon(props: IconProps) {
   );
 }
 
+/** Notification Bell Icon (24x24, top-right header) */
+export function BellIcon(props: IconProps) {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M18 8.5C18 5.18629 15.3137 2.5 12 2.5C8.68629 2.5 6 5.18629 6 8.5C6 14.3 3.5 16.5 3.5 16.5H20.5C20.5 16.5 18 14.3 18 8.5Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M13.8 19.5C13.45 20.11 12.78 20.5 12 20.5C11.22 20.5 10.55 20.11 10.2 19.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+

@@ -31,6 +31,7 @@ import {
   type CommunityMediaItem,
   type CommunityPost,
 } from "./community-data";
+import { NotificationBellButton } from "./NotificationBellButton";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -2490,16 +2491,19 @@ export function CommunityPageClient({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            openDmArtistList(artist.hasDm ? artist.name : "Recommended")
-          }
-          aria-label="Open Weverse DM"
-          className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
-        >
-          <DmMessageIcon className="h-[24px] w-[24px]" />
-        </button>
+        <div className="flex items-center gap-[4px]">
+          <NotificationBellButton variant="light" />
+          <button
+            type="button"
+            onClick={() =>
+              openDmArtistList(artist.hasDm ? artist.name : "Recommended")
+            }
+            aria-label="Open Weverse DM"
+            className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
+          >
+            <DmMessageIcon className="h-[24px] w-[24px]" />
+          </button>
+        </div>
       </header>
 
       {/* Mobile Transparent-to-Accent Scroll Header */}
@@ -2535,16 +2539,19 @@ export function CommunityPageClient({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            openDmArtistList(artist.hasDm ? artist.name : "Recommended")
-          }
-          aria-label="Open Weverse DM"
-          className="flex h-[36px] w-[36px] items-center justify-center rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
-        >
-          <DmMessageIcon className="h-[22px] w-[22px]" />
-        </button>
+        <div className="flex items-center gap-[4px]">
+          <NotificationBellButton variant="dark" />
+          <button
+            type="button"
+            onClick={() =>
+              openDmArtistList(artist.hasDm ? artist.name : "Recommended")
+            }
+            aria-label="Open Weverse DM"
+            className="flex h-[36px] w-[36px] items-center justify-center rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
+          >
+            <DmMessageIcon className="h-[22px] w-[22px]" />
+          </button>
+        </div>
       </header>
 
       <WeverseGlobalMenuDrawer

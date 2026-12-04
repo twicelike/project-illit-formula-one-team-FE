@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { FEATURED_ARTISTS } from "./data";
+import {
+  DEV_TEST_ACCOUNTS,
+  getDevQuickLoginPassword,
+  isDevQuickLoginEnabled,
+} from "./dev-test-accounts";
 import {
   AddCommunityIcon,
   CloseIcon,
@@ -28,13 +34,30 @@ export function WeverseGlobalMenuDrawer({
   const {
     user,
     allArtistsCatalog,
+    loginWithCredentials,
     logoutDemo,
     openLoginModal,
     joinedSlugs,
     cart,
+    unreadNotificationCount,
   } = useWeverseApp();
+  const [switchingEmail, setSwitchingEmail] = useState<string | null>(null);
+  const showQuickSwitcher = isDevQuickLoginEnabled();
 
   if (!open) return null;
+
+  const handleQuickSwitch = async (email: string) => {
+    const pass = getDevQuickLoginPassword();
+    if (!pass || switchingEmail) return;
+    setSwitchingEmail(email);
+    try {
+      await loginWithCredentials({ email, password: pass });
+    } catch {
+      // Handled by caller
+    } finally {
+      setSwitchingEmail(null);
+    }
+  };
 
   const joinedArtists = Array.from(new Set(joinedSlugs))
     .map((slug) => allArtistsCatalog.find((a) => a.slug === slug))
@@ -113,6 +136,21 @@ export function WeverseGlobalMenuDrawer({
                   <span>→</span>
                 </Link>
 
+                <Link
+                  href="/notifications"
+                  onClick={onClose}
+                  className="mt-[8px] flex items-center justify-between rounded-[8px] bg-white px-[10px] py-[8px] text-[12px] font-bold text-black no-underline shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#f0f9fa]"
+                >
+                  <span>Notifications</span>
+                  {unreadNotificationCount > 0 ? (
+                    <span className="rounded-full bg-[#e53955] px-[7px] py-[1px] text-[11px] font-extrabold text-white">
+                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                    </span>
+                  ) : (
+                    <span>→</span>
+                  )}
+                </Link>
+
                 {user.role?.toUpperCase() === "ADMIN" && (
                   <Link
                     href="/admin"
@@ -154,6 +192,36 @@ export function WeverseGlobalMenuDrawer({
                   Login
                 </button>
               </>
+            )}
+
+            {showQuickSwitcher && (
+              <div className="mt-[12px] rounded-[10px] border border-black/[0.06] bg-[#f7f9fc] p-[10px]">
+                <span className="block text-[10px] font-extrabold uppercase tracking-[0.04em] text-[#64748b]">
+                  Đổi nhanh tài khoản (Dev)
+                </span>
+                <div className="mt-[6px] grid grid-cols-3 gap-[5px]">
+                  {DEV_TEST_ACCOUNTS.map((acct) => {
+                    const isCurrent =
+                      user?.email?.toLowerCase() === acct.email.toLowerCase();
+                    return (
+                      <button
+                        key={acct.email}
+                        type="button"
+                        disabled={Boolean(switchingEmail)}
+                        onClick={() => void handleQuickSwitch(acct.email)}
+                        title={`${acct.role}: ${acct.label} (${acct.email})`}
+                        className={`truncate rounded-[7px] px-[6px] py-[6px] text-[11px] font-bold transition-colors ${
+                          isCurrent
+                            ? "bg-[#121c2e] text-[#00cbd5]"
+                            : "border border-black/10 bg-white text-[#222222] hover:border-[#00cbd5] hover:text-[#008b94]"
+                        } disabled:opacity-60`}
+                      >
+                        {switchingEmail === acct.email ? "..." : acct.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 

@@ -13,6 +13,7 @@ import {
   SocialYoutubeIcon,
   WeverseWordmarkIcon,
 } from "./icons";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { useWeverseApp } from "./WeverseAppProvider";
 
 interface PolicySection {
@@ -438,12 +439,15 @@ export function PolicyPageClient({ slug }: { slug: string }) {
           <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
         </Link>
 
-        <Link
-          href="/"
-          className="inline-flex h-[34px] items-center rounded-full border border-[#e4e4e4] px-[14px] text-[13px] font-semibold text-[#222222] no-underline hover:bg-[#f7f8fa]"
-        >
-          Back to Weverse
-        </Link>
+        <div className="flex items-center gap-[8px]">
+          <NotificationBellButton variant="light" />
+          <Link
+            href="/"
+            className="inline-flex h-[34px] items-center rounded-full border border-[#e4e4e4] px-[14px] text-[13px] font-semibold text-[#222222] no-underline hover:bg-[#f7f8fa]"
+          >
+            Back to Weverse
+          </Link>
+        </div>
       </header>
 
       {/* Policy Category Switcher */}

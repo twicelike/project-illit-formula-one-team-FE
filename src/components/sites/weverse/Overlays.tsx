@@ -3,6 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { BLACK_FRIDAY_POPUP, COOKIE_CATEGORIES } from "./data";
+import {
+  DEV_TEST_ACCOUNTS,
+  getDevQuickLoginPassword,
+  isDevQuickLoginEnabled,
+  type DevTestAccountPreset,
+} from "./dev-test-accounts";
 import { ChevronDownIcon, CloseIcon, WeverseWordmarkIcon } from "./icons";
 
 interface BlackFridayModalProps {
@@ -347,16 +353,44 @@ export function LoginPromptModal({
     setErrorMessage(null);
   };
 
-  const demoLoginEnabled =
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" &&
-    Boolean(process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD);
+  const demoLoginEnabled = isDevQuickLoginEnabled();
 
   const fillQuickAccount = (presetEmail: string) => {
-    const demoPass = process.env.NEXT_PUBLIC_DEMO_LOGIN_PASSWORD || "";
+    const demoPass = getDevQuickLoginPassword();
     setMode("login");
     setEmail(presetEmail);
     setPassword(demoPass);
     setErrorMessage(null);
+  };
+
+  const quickLoginAs = async (preset: DevTestAccountPreset) => {
+    const demoPass = getDevQuickLoginPassword();
+    setMode("login");
+    setEmail(preset.email);
+    setPassword(demoPass);
+    setErrorMessage(null);
+
+    if (onAuthLogin) {
+      setSubmitting(true);
+      try {
+        await onAuthLogin({
+          email: preset.email,
+          password: demoPass,
+        });
+        setPassword("");
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "Quick sign in failed. Please check backend connection."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    onConfirmLogin(preset.label);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -579,7 +613,7 @@ export function LoginPromptModal({
               onChange={(e) => setPassword(e.target.value)}
               placeholder={
                 mode === "register"
-                  ? "At least 6 characters"
+                  ? "At least 8 characters"
                   : "Enter your password"
               }
               className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
@@ -609,34 +643,70 @@ export function LoginPromptModal({
           )}
 
           {mode === "login" && demoLoginEnabled && (
-            <div className="rounded-[10px] bg-[#f7f8fa] p-[10px]">
-              <span className="block text-[11px] font-bold text-[#666666]">
-                Quick Fill Test Accounts:
-              </span>
-              <div className="mt-[6px] flex flex-wrap gap-[6px]">
-                <button
-                  type="button"
-                  onClick={() => fillQuickAccount("fan@weverse.local")}
-                  className="rounded-[6px] border border-black/10 bg-white px-[8px] py-[4px] text-[11px] font-semibold text-[#222222] hover:border-[#00cbd5] hover:text-[#00b8c1]"
-                >
-                  Fan (GLLIT)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    fillQuickAccount("illit.yunah@artist.weverse.local")
-                  }
-                  className="rounded-[6px] border border-black/10 bg-white px-[8px] py-[4px] text-[11px] font-semibold text-[#222222] hover:border-[#00cbd5] hover:text-[#00b8c1]"
-                >
-                  Artist (YUNAH)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillQuickAccount("admin@weverse.local")}
-                  className="rounded-[6px] border border-black/10 bg-white px-[8px] py-[4px] text-[11px] font-semibold text-[#222222] hover:border-[#00cbd5] hover:text-[#00b8c1]"
-                >
-                  Admin
-                </button>
+            <div className="rounded-[12px] border border-black/[0.07] bg-[#f7f9fc] p-[12px]">
+              <div className="flex items-center justify-between gap-[8px]">
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.03em] text-[#475569]">
+                  Gợi ý tài khoản test (Dev)
+                </span>
+                <span className="text-[10px] font-semibold text-[#7a8499]">
+                  Bấm Điền hoặc Vào luôn
+                </span>
+              </div>
+              <div className="mt-[8px] max-h-[190px] space-y-[6px] overflow-y-auto pr-[2px]">
+                {DEV_TEST_ACCOUNTS.map((acct) => {
+                  const badgeStyle =
+                    acct.role === "ADMIN"
+                      ? "bg-[#121c2e] text-[#00cbd5]"
+                      : acct.role === "ARTIST"
+                        ? "bg-[#dffafb] text-[#008b94]"
+                        : "bg-[#eef2ff] text-[#3b5bdb]";
+                  return (
+                    <div
+                      key={acct.email}
+                      className="flex items-center justify-between gap-[8px] rounded-[9px] border border-black/[0.06] bg-white px-[10px] py-[7px]"
+                    >
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => fillQuickAccount(acct.email)}
+                        className="min-w-0 flex-1 bg-transparent p-0 text-left"
+                      >
+                        <div className="flex items-center gap-[6px]">
+                          <span
+                            className={`rounded px-[6px] py-[1px] text-[10px] font-extrabold ${badgeStyle}`}
+                          >
+                            {acct.role}
+                          </span>
+                          <strong className="truncate text-[12px] font-bold text-[#111b2e]">
+                            {acct.label}
+                          </strong>
+                        </div>
+                        <div className="mt-[2px] truncate text-[11px] text-[#64748b]">
+                          {acct.subtitle} · {acct.email}
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-[4px]">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => fillQuickAccount(acct.email)}
+                          className="rounded-[6px] border border-black/10 bg-[#f8fafc] px-[7px] py-[4px] text-[10px] font-bold text-[#334155] hover:bg-[#e2e8f0] disabled:opacity-50"
+                        >
+                          Điền
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => void quickLoginAs(acct)}
+                          className="rounded-[6px] bg-[#00cbd5] px-[8px] py-[4px] text-[10px] font-extrabold text-white hover:bg-[#00b8c1] disabled:opacity-50"
+                        >
+                          Vào luôn
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

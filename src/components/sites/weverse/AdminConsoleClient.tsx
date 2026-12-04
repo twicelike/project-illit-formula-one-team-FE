@@ -32,6 +32,9 @@ import {
   VerifiedBadgeIcon,
   WeverseWordmarkIcon,
 } from "./icons";
+import { AdminAuditLogTab } from "./AdminAuditLogTab";
+import { getDevQuickLoginPassword, isDevQuickLoginEnabled } from "./dev-test-accounts";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
@@ -43,7 +46,8 @@ type AdminMainTab =
   | "companies"
   | "templates"
   | "events"
-  | "moderation";
+  | "moderation"
+  | "audit-logs";
 
 type ModerationSubTab = "posts" | "users" | "fan-letters" | "livestreams";
 
@@ -1050,6 +1054,7 @@ export function AdminConsoleClient() {
           >
             My Profile
           </Link>
+          <NotificationBellButton variant="light" />
           <button
             type="button"
             onClick={() =>
@@ -1098,6 +1103,32 @@ export function AdminConsoleClient() {
               >
                 Sign In with Admin Account
               </button>
+              {isDevQuickLoginEnabled() && (
+                <button
+                  type="button"
+                  disabled={switchingAdmin}
+                  onClick={async () => {
+                    setSwitchingAdmin(true);
+                    try {
+                      await loginWithCredentials({
+                        email: "admin@weverse.local",
+                        password: getDevQuickLoginPassword(),
+                      });
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error
+                          ? err.message
+                          : "Failed to switch to Admin account"
+                      );
+                    } finally {
+                      setSwitchingAdmin(false);
+                    }
+                  }}
+                  className="h-[42px] rounded-full bg-[#00cbd5] px-[20px] text-[13px] font-extrabold text-white hover:bg-[#00b8c1] disabled:opacity-60"
+                >
+                  {switchingAdmin ? "Signing in..." : "Quick Sign In as Admin"}
+                </button>
+              )}
             </div>
           </section>
         ) : (
@@ -1236,6 +1267,10 @@ export function AdminConsoleClient() {
                     {
                       id: "moderation",
                       label: `Content & User Moderation`,
+                    },
+                    {
+                      id: "audit-logs",
+                      label: `Audit Log`,
                     },
                   ] as const
                 ).map((t) => (
@@ -3235,6 +3270,11 @@ export function AdminConsoleClient() {
                 )}
               </div>
             )}
+
+            {/* ================================================================= */}
+            {/* TAB 6: ADMIN AUDIT TRAIL                                          */}
+            {/* ================================================================= */}
+            {activeTab === "audit-logs" && <AdminAuditLogTab />}
             </div>
           </>
         )}

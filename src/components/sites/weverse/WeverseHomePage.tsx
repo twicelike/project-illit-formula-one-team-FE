@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { AdBannerSlot } from "./AdBannerSlot";
 import { FEATURED_ARTISTS } from "./data";
+import {
+  DEV_TEST_ACCOUNTS,
+  getDevQuickLoginPassword,
+  isDevQuickLoginEnabled,
+} from "./dev-test-accounts";
 import { DmWithArtistCard } from "./DmWithArtistCard";
 import { FeaturedArtistsCard } from "./FeaturedArtistsCard";
 import { HeroBannerCarousel } from "./HeroBannerCarousel";
@@ -18,6 +23,7 @@ import {
   WeverseWordmarkIcon,
 } from "./icons";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
@@ -28,6 +34,7 @@ export function WeverseHomePage() {
   const {
     user,
     allArtistsCatalog,
+    loginWithCredentials,
     logoutDemo,
     joinedSlugs,
     cart,
@@ -42,6 +49,23 @@ export function WeverseHomePage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false);
+  const [quickSwitchingEmail, setQuickSwitchingEmail] = useState<string | null>(
+    null
+  );
+  const showQuickSwitcher = isDevQuickLoginEnabled();
+
+  const handleQuickSwitchAccount = async (targetEmail: string) => {
+    const pass = getDevQuickLoginPassword();
+    if (!pass || quickSwitchingEmail) return;
+    setQuickSwitchingEmail(targetEmail);
+    try {
+      await loginWithCredentials({ email: targetEmail, password: pass });
+    } catch {
+      // Toast or modal will handle errors
+    } finally {
+      setQuickSwitchingEmail(null);
+    }
+  };
 
   const effectiveDesktopCollapsed = sidebarCollapsed || searchDrawerOpen;
 
@@ -103,14 +127,17 @@ export function WeverseHomePage() {
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={handleHeaderDmClick}
-          aria-label="DM"
-          className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black transition-colors hover:bg-black/[0.04]"
-        >
-          <DmMessageIcon className="h-[24px] w-[24px]" />
-        </button>
+        <div className="flex items-center gap-[4px]">
+          <NotificationBellButton variant="light" />
+          <button
+            type="button"
+            onClick={handleHeaderDmClick}
+            aria-label="DM"
+            className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black transition-colors hover:bg-black/[0.04]"
+          >
+            <DmMessageIcon className="h-[24px] w-[24px]" />
+          </button>
+        </div>
       </header>
 
       {/* Desktop & Tablet Fixed Left Sidebar */}
@@ -211,6 +238,37 @@ export function WeverseHomePage() {
                 >
                   Login
                 </button>
+              </div>
+            )}
+
+            {!effectiveDesktopCollapsed && showQuickSwitcher && (
+              <div className="mt-[10px] rounded-[10px] border border-black/[0.06] bg-[#f7f9fc] p-[8px] max-[1023px]:hidden">
+                <span className="block text-[10px] font-extrabold uppercase tracking-[0.04em] text-[#64748b]">
+                  Đổi nhanh (Dev)
+                </span>
+                <div className="mt-[6px] grid grid-cols-3 gap-[4px]">
+                  {DEV_TEST_ACCOUNTS.map((acct) => {
+                    const isCurrent =
+                      user?.email?.toLowerCase() === acct.email.toLowerCase();
+                    const isBusy = quickSwitchingEmail === acct.email;
+                    return (
+                      <button
+                        key={acct.email}
+                        type="button"
+                        disabled={Boolean(quickSwitchingEmail)}
+                        onClick={() => void handleQuickSwitchAccount(acct.email)}
+                        title={`${acct.role}: ${acct.label} (${acct.email})`}
+                        className={`truncate rounded-[6px] px-[6px] py-[5px] text-[11px] font-bold transition-colors ${
+                          isCurrent
+                            ? "bg-[#121c2e] text-[#00cbd5]"
+                            : "border border-black/10 bg-white text-[#222222] hover:border-[#00cbd5] hover:text-[#008b94]"
+                        } disabled:opacity-60`}
+                      >
+                        {isBusy ? "..." : acct.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

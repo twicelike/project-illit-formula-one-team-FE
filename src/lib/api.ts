@@ -2217,39 +2217,6 @@ function getDefaultSeededLivestreams(): LivestreamDto[] {
 
   return [
     {
-      id: 801,
-      fandomId: 1,
-      fandomName: "ILLIT",
-      artistId: 2,
-      artistStageName: "YUNAH",
-      artistAvatar: "/sites/weverse/artists/hyolyn-logo.webp",
-      companyName: "BELIFT LAB",
-      title: "YUNAH's Late Night Practice Room Live",
-      description:
-        "GLLIT! Let's chat after dance practice, listen to our B-side tracks together, and read your fan letters live! Drop your questions in the live chat below.",
-      coverImageUrl: "/sites/weverse/hero/slide-15.webp",
-      provider: "MP4",
-      providerChannelId: "illit-yunah-practice-live",
-      playbackUrl:
-        "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-      status: "LIVE",
-      scheduledAt: new Date(now - 45 * 60 * 1000).toISOString(),
-      startedAt: new Date(now - 42 * 60 * 1000).toISOString(),
-      endedAt: null,
-      createdAt: new Date(now - 45 * 60 * 1000).toISOString(),
-      durationSeconds: 0,
-      durationLabel: "42:18",
-      serverElapsedSeconds: 2538,
-      activeViewers: 14820,
-      peakViewers: 14820,
-      totalHearts: 284590,
-      totalMessages: 0,
-      pinnedMessage: null,
-      visibility: "PUBLIC",
-      chatEnabled: true,
-      isFeatured: false,
-    },
-    {
       id: 802,
       fandomId: 1,
       fandomName: "ILLIT",
@@ -2354,7 +2321,11 @@ function readLocalLivestreams(): LivestreamDto[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(LOCAL_LIVESTREAMS_KEY);
-    return raw ? (JSON.parse(raw) as LivestreamDto[]) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as LivestreamDto[];
+    return parsed.filter(
+      (x) => x.id !== 801 && x.providerChannelId !== "illit-yunah-practice-live"
+    );
   } catch {
     return [];
   }
@@ -3110,8 +3081,11 @@ export const livestreamApi = {
       const existing =
         readLocalLivestreams().find((x) => x.id === liveId) ??
         getDefaultSeededLivestreams().find((x) => x.id === liveId);
+      if (!existing) {
+        throw new ApiError("Livestream not found", 404);
+      }
       const nowIso = new Date().toISOString();
-      const dur = input.durationSeconds ?? existing?.durationSeconds ?? 1200;
+      const dur = input.durationSeconds ?? existing.durationSeconds ?? 1200;
       const mins = Math.floor(dur / 60);
       const secs = dur % 60;
       const durLabel =
@@ -3122,7 +3096,7 @@ export const livestreamApi = {
             : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 
       const next: LivestreamDto = {
-        ...(existing ?? getDefaultSeededLivestreams()[0]),
+        ...existing,
         id: liveId,
         status: input.status,
         playbackUrl: input.playbackUrl ?? existing?.playbackUrl ?? null,
@@ -3172,5 +3146,157 @@ export const livestreamApi = {
     } catch {
       // Removed locally
     }
+  },
+};
+
+// ==================== 11. ADMIN AUDIT LOG API ====================
+
+export interface AuditLogDto {
+  id: number;
+  adminId?: number | null;
+  adminName: string;
+  adminEmail?: string | null;
+  adminAvatar?: string | null;
+  action: string;
+  tableName: string;
+  recordId?: number | null;
+  oldValues?: Record<string, unknown> | null;
+  newValues?: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface AuditLogSummaryDto {
+  totalLogs: number;
+  last24hCount: number;
+  distinctTableCount: number;
+  availableTables: string[];
+  availableActions: string[];
+  countsByTable: Record<string, number>;
+}
+
+export const auditLogApi = {
+  async list(params?: {
+    action?: string;
+    tableName?: string;
+    adminId?: number;
+    recordId?: number;
+    keyword?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<AuditLogDto>> {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.tableName) qs.set("tableName", params.tableName);
+    if (params?.adminId != null) qs.set("adminId", String(params.adminId));
+    if (params?.recordId != null) qs.set("recordId", String(params.recordId));
+    if (params?.keyword) qs.set("keyword", params.keyword);
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 20));
+    return request<PageResponse<AuditLogDto>>(`/admin/audit-logs?${qs.toString()}`);
+  },
+
+  async getSummary(): Promise<AuditLogSummaryDto> {
+    return request<AuditLogSummaryDto>("/admin/audit-logs/summary");
+  },
+
+  async getDetail(id: number): Promise<AuditLogDto> {
+    return request<AuditLogDto>(`/admin/audit-logs/${id}`);
+  },
+};
+
+// ==================== 12. REALTIME NOTIFICATIONS API ====================
+
+export type NotificationType =
+  | "POST_REACTION"
+  | "COMMENT_REACTION"
+  | "POST_COMMENT"
+  | "COMMENT_REPLY"
+  | "NEW_FOLLOWER"
+  | "FAN_LETTER"
+  | "ARTIST_POST"
+  | "ARTIST_LIVE"
+  | "EVENT_STATUS"
+  | "SYSTEM";
+
+export interface NotificationDto {
+  id: number;
+  type: NotificationType | string;
+  title?: string | null;
+  message: string;
+  targetId?: number | null;
+  targetType?: string | null;
+  read: boolean;
+  isRead?: boolean;
+  readAt?: string | null;
+  createdAt: string;
+  actorId?: number | null;
+  actorName: string;
+  actorAvatar?: string | null;
+  actorRole?: string | null;
+  actorVerified: boolean;
+  fandomId?: number | null;
+  fandomName?: string | null;
+}
+
+export interface UnreadCountDto {
+  unreadCount: number;
+}
+
+export const notificationApi = {
+  async list(params?: {
+    unreadOnly?: boolean;
+    types?: string;
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<NotificationDto>> {
+    const qs = new URLSearchParams();
+    if (params?.unreadOnly) qs.set("unreadOnly", "true");
+    if (params?.types) qs.set("types", params.types);
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 20));
+    return request<PageResponse<NotificationDto>>(`/notifications?${qs.toString()}`);
+  },
+
+  async getUnreadCount(): Promise<UnreadCountDto> {
+    return request<UnreadCountDto>("/notifications/unread-count");
+  },
+
+  async createStreamTicket(): Promise<string> {
+    const res = await request<{ ticket: string }>("/notifications/stream-ticket", {
+      method: "POST",
+    });
+    return res.ticket;
+  },
+
+  getStreamUrl(ticket: string): string {
+    return `${API_BASE_URL}/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
+  },
+
+  async markAsRead(id: number): Promise<NotificationDto> {
+    return request<NotificationDto>(`/notifications/${id}/read`, {
+      method: "PATCH",
+    });
+  },
+
+  async markAllAsRead(): Promise<UnreadCountDto> {
+    return request<UnreadCountDto>("/notifications/read-all", {
+      method: "PATCH",
+    });
+  },
+
+  async deleteOne(id: number): Promise<void> {
+    await request<void>(`/notifications/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  async clearRead(): Promise<{ deletedCount: number }> {
+    return request<{ deletedCount: number }>("/notifications/read", {
+      method: "DELETE",
+    });
   },
 };

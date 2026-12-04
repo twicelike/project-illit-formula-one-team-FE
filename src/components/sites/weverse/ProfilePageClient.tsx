@@ -26,6 +26,7 @@ import {
   type UserProfileDto,
 } from "@/lib/api";
 import { downloadVodRecording } from "@/lib/liveVodVault";
+import { NotificationBellButton } from "./NotificationBellButton";
 import {
   AddCommunityIcon,
   CloseIcon,
@@ -1144,6 +1145,7 @@ export function ProfilePageClient() {
           >
             Search Communities
           </button>
+          <NotificationBellButton variant="light" />
           <button
             type="button"
             onClick={() =>

@@ -15,9 +15,11 @@ import {
   authApi,
   fandomApi,
   getStoredTokens,
+  notificationApi,
   resolveSlugForFandomName,
   setStoredTokens,
   type FandomSummaryDto,
+  type NotificationDto,
 } from "@/lib/api";
 import {
   DM_WIDGET_ARTISTS,
@@ -130,6 +132,15 @@ interface WeverseAppContextValue {
   openLoginModal: (onSuccess?: () => void) => void;
   openCookieModal: () => void;
   showToast: (message: string) => void;
+
+  notifications: NotificationDto[];
+  unreadNotificationCount: number;
+  notificationsLoading: boolean;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: number) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  deleteNotificationItem: (id: number) => Promise<void>;
+  clearReadNotifications: () => Promise<void>;
 }
 
 const WeverseAppContext = createContext<WeverseAppContextValue | null>(null);
@@ -292,12 +303,95 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     string | null
   >(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<NotificationDto[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
     window.setTimeout(() => {
       setToastMessage((curr) => (curr === message ? null : curr));
     }, 2600);
+  }, []);
+
+  const refreshNotifications = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      setNotifications([]);
+      setUnreadNotificationCount(0);
+      return;
+    }
+    setNotificationsLoading(true);
+    try {
+      const [page, countRes] = await Promise.all([
+        notificationApi.list({ page: 0, size: 20 }),
+        notificationApi.getUnreadCount(),
+      ]);
+      setNotifications(page.content ?? []);
+      setUnreadNotificationCount(countRes.unreadCount ?? 0);
+    } catch {
+      // Keep existing state if backend unreachable
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, []);
+
+  const markNotificationRead = useCallback(async (id: number) => {
+    setNotifications((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, read: true, isRead: true, readAt: new Date().toISOString() }
+          : item
+      )
+    );
+    try {
+      await notificationApi.markAsRead(id);
+      const countRes = await notificationApi.getUnreadCount();
+      setUnreadNotificationCount(countRes.unreadCount ?? 0);
+    } catch {
+      // Ignore transient error
+    }
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    setNotifications((prev) =>
+      prev.map((item) => ({
+        ...item,
+        read: true,
+        isRead: true,
+        readAt: item.readAt ?? new Date().toISOString(),
+      }))
+    );
+    setUnreadNotificationCount(0);
+    try {
+      await notificationApi.markAllAsRead();
+    } catch {
+      // Ignore transient error
+    }
+  }, []);
+
+  const deleteNotificationItem = useCallback(async (id: number) => {
+    setNotifications((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await notificationApi.deleteOne(id);
+      const countRes = await notificationApi.getUnreadCount();
+      setUnreadNotificationCount(countRes.unreadCount ?? 0);
+    } catch {
+      // Ignore transient error
+    }
+  }, []);
+
+  const clearReadNotifications = useCallback(async () => {
+    setNotifications((prev) =>
+      prev.filter((item) => !(item.read ?? item.isRead))
+    );
+    try {
+      await notificationApi.clearRead();
+      const countRes = await notificationApi.getUnreadCount();
+      setUnreadNotificationCount(countRes.unreadCount ?? 0);
+    } catch {
+      // Ignore transient error
+    }
   }, []);
 
   const refreshCommunitiesFromBackend = useCallback(async () => {
@@ -429,6 +523,125 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [refreshCommunitiesFromBackend]);
+
+  useEffect(() => {
+    if (!authHydrated || !user?.id) {
+      setNotifications([]);
+      setUnreadNotificationCount(0);
+      return;
+    }
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      return;
+    }
+
+    let cancelled = false;
+    let source: EventSource | null = null;
+    let retryTimer: number | null = null;
+    let retryCount = 0;
+
+    void refreshNotifications();
+
+    const connectSse = async () => {
+      if (cancelled) return;
+      try {
+        const ticket = await notificationApi.createStreamTicket();
+        if (cancelled) return;
+        source = new EventSource(notificationApi.getStreamUrl(ticket));
+
+        source.addEventListener("CONNECTED", (ev) => {
+          retryCount = 0;
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              unreadCount?: number;
+            };
+            if (typeof payload.unreadCount === "number") {
+              setUnreadNotificationCount(payload.unreadCount);
+            }
+          } catch {
+            // Ignore parse error
+          }
+        });
+
+        source.addEventListener("NOTIFICATION", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              notification?: NotificationDto;
+              unreadCount?: number;
+            };
+            if (payload.notification) {
+              const incoming = payload.notification;
+              setNotifications((prev) => {
+                const filtered = prev.filter((item) => item.id !== incoming.id);
+                return [incoming, ...filtered].slice(0, 50);
+              });
+              showToast(incoming.title || incoming.message);
+            }
+            if (typeof payload.unreadCount === "number") {
+              setUnreadNotificationCount(payload.unreadCount);
+            }
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.addEventListener("UNREAD_COUNT", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              unreadCount?: number;
+            };
+            if (typeof payload.unreadCount === "number") {
+              setUnreadNotificationCount(payload.unreadCount);
+            }
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.onerror = () => {
+          if (source) {
+            source.close();
+            source = null;
+          }
+          if (!cancelled && retryCount < 5) {
+            const delays = [3000, 6000, 15000, 30000, 30000];
+            const delay = delays[Math.min(retryCount, delays.length - 1)];
+            retryCount += 1;
+            retryTimer = window.setTimeout(() => {
+              void connectSse();
+            }, delay);
+          }
+        };
+      } catch {
+        if (!cancelled && retryCount < 5) {
+          const delays = [3000, 6000, 15000, 30000, 30000];
+          const delay = delays[Math.min(retryCount, delays.length - 1)];
+          retryCount += 1;
+          retryTimer = window.setTimeout(() => {
+            void connectSse();
+          }, delay);
+        }
+      }
+    };
+
+    void connectSse();
+
+    const handleFocus = () => {
+      void refreshNotifications();
+    };
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", handleFocus);
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+      if (source) {
+        source.close();
+      }
+    };
+  }, [authHydrated, user?.id, refreshNotifications, showToast]);
 
   // Merge static catalog with any additional communities created on BE
   const allArtistsCatalog: FeaturedArtist[] = useMemo(() => {
@@ -733,7 +946,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => {
       const replyText =
         ARTIST_AUTO_REPLIES[
-          Math.floor(Math.random() * ARTIST_AUTO_REPLIES.length)
+        Math.floor(Math.random() * ARTIST_AUTO_REPLIES.length)
         ];
       const reply: DmChatMessage = {
         id: `r-${Date.now()}`,
@@ -754,8 +967,8 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         const existing = prev.cart.find((c) => c.id === item.id);
         const nextCart = existing
           ? prev.cart.map((c) =>
-              c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
-            )
+            c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
+          )
           : [...prev.cart, { ...item, quantity: 1 }];
         return { ...prev, cart: nextCart };
       });
@@ -820,6 +1033,14 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         openLoginModal,
         openCookieModal: () => setShowCookieModal(true),
         showToast,
+        notifications,
+        unreadNotificationCount,
+        notificationsLoading,
+        refreshNotifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        deleteNotificationItem,
+        clearReadNotifications,
       }}
     >
       {children}

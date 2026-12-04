@@ -27,6 +27,7 @@ import {
   WeverseWordmarkIcon,
 } from "./icons";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
@@ -295,6 +296,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
           >
             My Profile
           </Link>
+          <NotificationBellButton variant="light" />
           <button
             type="button"
             onClick={() =>

@@ -12,6 +12,7 @@ import {
   WeverseMarkSquareIcon,
 } from "./icons";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
+import { NotificationBellButton } from "./NotificationBellButton";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
@@ -120,6 +121,8 @@ export function ShopPageClient() {
               </span>
             )}
           </button>
+
+          <NotificationBellButton variant="light" />
 
           <button
             type="button"
