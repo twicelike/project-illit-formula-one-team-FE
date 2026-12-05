@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FEATURED_ARTISTS } from "./data";
 import {
   DEV_TEST_ACCOUNTS,
@@ -44,6 +44,15 @@ export function WeverseGlobalMenuDrawer({
   const [switchingEmail, setSwitchingEmail] = useState<string | null>(null);
   const showQuickSwitcher = isDevQuickLoginEnabled();
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const handleQuickSwitch = async (email: string) => {
@@ -73,6 +82,8 @@ export function WeverseGlobalMenuDrawer({
         aria-hidden="true"
       />
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label="Global Navigation Drawer"
         className="relative z-10 flex h-full w-[300px] max-w-[85vw] flex-col bg-white shadow-[8px_0_28px_rgba(0,0,0,0.16)]"
       >

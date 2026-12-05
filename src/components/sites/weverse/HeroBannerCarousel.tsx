@@ -71,6 +71,11 @@ export function HeroBannerCarousel() {
         >
           {HERO_SLIDES.map((item, idx) => {
             const isActive = idx === activeIndex;
+            const prevIndex = (activeIndex - 1 + slideCount) % slideCount;
+            const nextIndex = (activeIndex + 1) % slideCount;
+            if (!isActive && idx !== prevIndex && idx !== nextIndex) {
+              return null;
+            }
             return (
               <div
                 key={item.id}

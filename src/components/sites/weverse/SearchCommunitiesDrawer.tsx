@@ -100,6 +100,15 @@ export function SearchCommunitiesDrawer({
     });
   }, [allArtistsCatalog, query, activeFilter, beSearchResults]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const beArtists = beSearchResults?.artists ?? [];
@@ -115,6 +124,8 @@ export function SearchCommunitiesDrawer({
       />
 
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label="Search Communities"
         className="fixed bottom-0 left-[72px] top-[56px] z-[80] flex w-[356px] flex-col border-r border-black/[0.06] bg-white shadow-[8px_0_32px_rgba(0,0,0,0.08)] max-[673px]:left-0 max-[673px]:top-0 max-[673px]:w-full max-[673px]:shadow-none"
       >
