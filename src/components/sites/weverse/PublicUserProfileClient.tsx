@@ -50,6 +50,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
     user,
     openLoginModal,
     openCookieModal,
+    openDirectChat,
     dmMode,
     setDmMode,
     showToast,
@@ -415,6 +416,16 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
                       {followStatus?.following
                         ? "✓ Following"
                         : `+ Follow ${isArtist ? "Artist" : ""}`}
+                    </button>
+                  )}
+
+                  {user?.id !== publicUser.id && followStatus?.mutual && (
+                    <button
+                      type="button"
+                      onClick={() => void openDirectChat(publicUser.id)}
+                      className="h-[40px] rounded-full border border-[#00cbd5] bg-white px-[18px] text-[13px] font-extrabold text-[#008b94] transition-colors hover:bg-[#eefafb]"
+                    >
+                      Message (DM)
                     </button>
                   )}
 

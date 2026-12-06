@@ -82,7 +82,9 @@ export function ProfilePageClient() {
     authHydrated,
     allArtistsCatalog,
     joinedSlugs,
+    communityNicknamesBySlug,
     toggleJoinCommunity,
+    openJoinNicknameModal,
     refreshCommunitiesFromBackend,
     logoutDemo,
     openLoginModal,
@@ -1800,6 +1802,10 @@ export function ProfilePageClient() {
                             const slug = resolveSlugForFandomName(
                               comm.fandomName
                             );
+                            const displayNick =
+                              communityNicknamesBySlug[slug] ??
+                              comm.myNickname ??
+                              user?.nickname;
                             return (
                               <div
                                 key={comm.fandomId}
@@ -1827,19 +1833,37 @@ export function ProfilePageClient() {
                                       {comm.memberCount.toLocaleString()}{" "}
                                       members
                                     </span>
+                                    {displayNick && (
+                                      <span className="mt-[2px] block truncate text-[11px] font-semibold text-[#008f97]">
+                                        Nickname: {displayNick}
+                                      </span>
+                                    )}
                                   </div>
                                 </Link>
 
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await toggleJoinCommunity(slug);
-                                    void loadAllProfileData();
-                                  }}
-                                  className="shrink-0 rounded-full border border-black/15 bg-white px-[12px] py-[6px] text-[11px] font-bold text-[#484848] hover:bg-[#fff2f2] hover:text-[#d63333]"
-                                >
-                                  Leave
-                                </button>
+                                <div className="flex shrink-0 items-center gap-[6px]">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openJoinNicknameModal(slug, "edit", () => {
+                                        void loadAllProfileData();
+                                      })
+                                    }
+                                    className="rounded-full border border-[#cdecef] bg-white px-[10px] py-[6px] text-[11px] font-bold text-[#008f97] hover:bg-[#eefafb]"
+                                  >
+                                    Edit nickname
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await toggleJoinCommunity(slug);
+                                      void loadAllProfileData();
+                                    }}
+                                    className="rounded-full border border-black/15 bg-white px-[12px] py-[6px] text-[11px] font-bold text-[#484848] hover:bg-[#fff2f2] hover:text-[#d63333]"
+                                  >
+                                    Leave
+                                  </button>
+                                </div>
                               </div>
                             );
                           })}

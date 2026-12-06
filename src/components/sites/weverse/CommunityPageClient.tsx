@@ -124,7 +124,9 @@ export function CommunityPageClient({
     user,
     fandomsBySlug,
     joinedSlugs,
+    communityNicknamesBySlug,
     toggleJoinCommunity,
+    openJoinNicknameModal,
     likedPostIds,
     toggleLikePost,
     postComments,
@@ -286,6 +288,12 @@ export function CommunityPageClient({
         beSummary?.joined ||
         joinedSlugs.includes(artist.slug))
   );
+
+  const myCommunityNickname =
+    communityNicknamesBySlug[artist.slug] ??
+    fandomDetail?.myNickname ??
+    beSummary?.myNickname ??
+    null;
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -2311,6 +2319,28 @@ export function CommunityPageClient({
             <span>Weverse DM</span>
           </button>
         </div>
+
+        {isJoined && user && (
+          <div className="mt-[10px] flex items-center justify-between gap-[8px] rounded-[10px] border border-[#eceef2] bg-[#f8f9fb] px-[10px] py-[7px]">
+            <span className="min-w-0 truncate text-[12px] text-[#555555]">
+              Nickname:{" "}
+              <strong className="font-bold text-[#111111]">
+                {myCommunityNickname || user.nickname}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                openJoinNicknameModal(artist.slug, "edit", () => {
+                  void loadCommunityDataFromBe();
+                })
+              }
+              className="shrink-0 text-[11px] font-bold text-[#009ba3] hover:underline"
+            >
+              Edit
+            </button>
+          </div>
+        )}
 
         <div className="mt-[18px] border-t border-black/[0.05] pt-[14px]">
           <div className="mb-[10px] flex items-center justify-between gap-[8px]">

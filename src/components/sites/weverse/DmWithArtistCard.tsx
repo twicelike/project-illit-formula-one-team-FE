@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DmArtistItemDto } from "@/lib/api";
 import { DM_BATCHES, type DmArtistChip } from "./data";
 import { ArrowLeftIcon, ArrowRightIcon, NextArrowIcon, RefreshIcon } from "./icons";
+import { useWeverseApp } from "./WeverseAppProvider";
 
 interface DmWithArtistCardProps {
   onSelectArtist: (artist: DmArtistChip) => void;
@@ -13,14 +15,34 @@ export function DmWithArtistCard({
   onSelectArtist,
   onViewAll,
 }: DmWithArtistCardProps) {
+  const { dmArtists, openDmWithArtist } = useWeverseApp();
   const [batchIndex, setBatchIndex] = useState(0);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
 
-  const items = DM_BATCHES[batchIndex % DM_BATCHES.length];
-  const row1 = items.slice(0, 6);
-  const row2 = items.slice(6, 9);
+  const hasBackendArtists = dmArtists.length > 0;
+
+  const backendBatches = useMemo(() => {
+    if (!hasBackendArtists) return [];
+    const chunkSize = 9;
+    const chunks: DmArtistItemDto[][] = [];
+    for (let i = 0; i < dmArtists.length; i += chunkSize) {
+      chunks.push(dmArtists.slice(i, i + chunkSize));
+    }
+    return chunks;
+  }, [dmArtists, hasBackendArtists]);
+
+  const items = hasBackendArtists
+    ? null
+    : DM_BATCHES[batchIndex % DM_BATCHES.length];
+  const beItems = hasBackendArtists
+    ? backendBatches[batchIndex % Math.max(1, backendBatches.length)] ?? []
+    : [];
+  const row1 = items ? items.slice(0, 6) : [];
+  const row2 = items ? items.slice(6, 9) : [];
+  const beRow1 = beItems.slice(0, 6);
+  const beRow2 = beItems.slice(6, 9);
 
   const syncScrollArrows = useCallback(() => {
     const el = scrollerRef.current;
@@ -42,10 +64,50 @@ export function DmWithArtistCard({
   };
 
   const handleRefresh = () => {
-    setBatchIndex((prev) => (prev + 1) % DM_BATCHES.length);
+    const batchCount = hasBackendArtists
+      ? Math.max(1, backendBatches.length)
+      : DM_BATCHES.length;
+    setBatchIndex((prev) => (prev + 1) % batchCount);
     if (scrollerRef.current) {
       scrollerRef.current.scrollTo({ left: 0, behavior: "smooth" });
     }
+  };
+
+  const renderBackendArtistChip = (artist: DmArtistItemDto) => {
+    const label = artist.stageName;
+    const shouldMarquee = label.length >= 14;
+    return (
+      <div key={`be-${batchIndex}-${artist.artistUserId}`} className="shrink-0">
+        <button
+          type="button"
+          onClick={() => void openDmWithArtist(artist.artistUserId)}
+          className="wev-dm-chip"
+        >
+          <span className="wev-dm-chip-avatar">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={artist.avatar || "/sites/weverse/dm/illit.webp"}
+              alt={artist.stageName}
+              width={32}
+              height={32}
+              className="h-full w-full object-cover"
+            />
+          </span>
+          {shouldMarquee ? (
+            <span className="wev-marquee-viewport">
+              <span className="wev-marquee-track">
+                <span className="pr-[22px]">{label}</span>
+                <span className="pr-[22px]" aria-hidden="true">
+                  {label}
+                </span>
+              </span>
+            </span>
+          ) : (
+            <span className="truncate">{label}</span>
+          )}
+        </button>
+      </div>
+    );
   };
 
   const renderChip = (artist: DmArtistChip) => {
@@ -111,10 +173,14 @@ export function DmWithArtistCard({
       >
         <div className="inline-flex min-w-full flex-col gap-[8px]">
           <div className="flex flex-nowrap items-center gap-[8px] px-[16px]">
-            {row1.map(renderChip)}
+            {hasBackendArtists
+              ? beRow1.map(renderBackendArtistChip)
+              : row1.map(renderChip)}
           </div>
           <div className="flex flex-nowrap items-center gap-[8px] px-[16px]">
-            {row2.map(renderChip)}
+            {hasBackendArtists
+              ? beRow2.map(renderBackendArtistChip)
+              : row2.map(renderChip)}
             <div className="shrink-0">
               <button
                 type="button"

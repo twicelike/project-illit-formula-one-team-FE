@@ -2,38 +2,47 @@
 
 import { usePathname } from "next/navigation";
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
+  createContext,
   type ReactNode,
 } from "react";
 import {
   authApi,
+  dmApi,
   fandomApi,
   getStoredTokens,
   notificationApi,
   resolveSlugForFandomName,
   setStoredTokens,
+  type DmArtistItemDto,
+  type DmMessageDto,
+  type DmRoomSummaryDto,
   type FandomSummaryDto,
   type NotificationDto,
 } from "@/lib/api";
 import {
-  DM_WIDGET_ARTISTS,
   FEATURED_ARTISTS,
   type DmArtistChip,
   type FeaturedArtist,
 } from "./data";
+import { JoinCommunityNicknameModal } from "./JoinCommunityNicknameModal";
 import {
   BlackFridayModal,
   CookieConsentBar,
   CookieCustomizeModal,
   LoginPromptModal,
 } from "./Overlays";
-import { WeverseDmWidget, type DmWidgetMode } from "./WeverseDmWidget";
+import {
+  WeverseDmWidget,
+  type DmSseEventPayload,
+  type DmWidgetMode,
+} from "./WeverseDmWidget";
 
 export interface DemoUser {
   id?: number;
@@ -44,13 +53,6 @@ export interface DemoUser {
   verified?: boolean;
   membershipTier?: string;
   jellyBalance: number;
-}
-
-export interface DmChatMessage {
-  id: string;
-  sender: "artist" | "user";
-  text: string;
-  timestamp: string;
 }
 
 export interface UserPostComment {
@@ -100,7 +102,13 @@ interface WeverseAppContextValue {
   addJelly: (amount: number) => void;
 
   joinedSlugs: string[];
+  communityNicknamesBySlug: Record<string, string>;
   toggleJoinCommunity: (slug: string) => Promise<void>;
+  openJoinNicknameModal: (
+    slug: string,
+    mode?: "join" | "edit",
+    onSuccess?: () => void
+  ) => void;
 
   likedPostIds: string[];
   toggleLikePost: (postId: string) => void;
@@ -115,14 +123,20 @@ interface WeverseAppContextValue {
   setDmMode: (mode: DmWidgetMode) => void;
   dmSelectedTab: string;
   setDmSelectedTab: (tab: string) => void;
-  activeDmArtistId: string | null;
+  dmArtists: DmArtistItemDto[];
+  dmRooms: DmRoomSummaryDto[];
+  activeDmRoomId: number | null;
+  setActiveDmRoomId: (roomId: number | null) => void;
+  dmTotalUnreadCount: number;
+  lastDmSseEvent: DmSseEventPayload | null;
+  refreshDmData: () => Promise<void>;
   openDmHome: () => void;
   openDmArtistList: (tab?: string) => void;
   openDmForChip: (chip: DmArtistChip) => void;
-  openDmChat: (artistId: string) => void;
+  openDmWithArtist: (artistUserId: number, fallbackSlug?: string) => Promise<void>;
+  openDmRoom: (roomId: number) => void;
+  openDirectChat: (targetUserId: number) => Promise<void>;
   closeDmChat: () => void;
-  dmThreads: Record<string, DmChatMessage[]>;
-  sendDmMessage: (artistId: string, text: string) => void;
 
   cart: CartItem[];
   addToCart: (item: Omit<CartItem, "quantity">) => void;
@@ -227,41 +241,6 @@ function getServerStoreSnapshot(): PersistedAppState {
   return DEFAULT_PERSISTED_STATE;
 }
 
-const ARTIST_AUTO_REPLIES = [
-  "Thank you so much for messaging me today!! It really made me smile 😊💙",
-  "Did you eat well today? Make sure to stay warm and take care of yourself!",
-  "Just finished practicing and saw your message right away ✨ Always grateful for your support!",
-  "Wait really?! That's so sweet haha 🫶 Let's talk again soon!",
-];
-
-function formatCurrentTime(): string {
-  const now = new Date();
-  const h = String(now.getHours()).padStart(2, "0");
-  const m = String(now.getMinutes()).padStart(2, "0");
-  return `${h}:${m}`;
-}
-
-function buildInitialDmThreads(): Record<string, DmChatMessage[]> {
-  const threads: Record<string, DmChatMessage[]> = {};
-  for (const artist of DM_WIDGET_ARTISTS) {
-    threads[artist.id] = [
-      {
-        id: `${artist.id}-welcome-1`,
-        sender: "artist",
-        text: `Hi! Welcome to ${artist.artistName}'s Weverse DM ✨`,
-        timestamp: "12:00",
-      },
-      {
-        id: `${artist.id}-welcome-2`,
-        sender: "artist",
-        text: `${artist.statusText} — how is your day going today?`,
-        timestamp: "12:01",
-      },
-    ];
-  }
-  return threads;
-}
-
 export function WeverseAppProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const persisted = useSyncExternalStore(
@@ -289,18 +268,35 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
 
   const [dmMode, setDmMode] = useState<DmWidgetMode>("closed");
   const [dmSelectedTab, setDmSelectedTab] = useState("Recommended");
-  const [activeDmArtistId, setActiveDmArtistId] = useState<string | null>(null);
-  const [dmThreads, setDmThreads] = useState<Record<string, DmChatMessage[]>>(
-    () => buildInitialDmThreads()
-  );
+  const [dmArtists, setDmArtists] = useState<DmArtistItemDto[]>([]);
+  const [dmRooms, setDmRooms] = useState<DmRoomSummaryDto[]>([]);
+  const [activeDmRoomId, setActiveDmRoomId] = useState<number | null>(null);
+  const [dmTotalUnreadCount, setDmTotalUnreadCount] = useState(0);
+  const [lastDmSseEvent, setLastDmSseEvent] =
+    useState<DmSseEventPayload | null>(null);
+  const dmSseSeqRef = useRef(0);
+
+  const [communityNicknamesBySlug, setCommunityNicknamesBySlug] = useState<
+    Record<string, string>
+  >({});
+  const [nicknameModalState, setNicknameModalState] = useState<{
+    open: boolean;
+    mode: "join" | "edit";
+    slug: string;
+    fandomId: number;
+    fandomName: string;
+    bannerUrl?: string | null;
+    initialNickname?: string | null;
+    onSuccess?: () => void;
+  } | null>(null);
 
   const [showCookieModal, setShowCookieModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingLoginAction, setPendingLoginAction] = useState<
     (() => void) | null
   >(null);
-  const [dmAuthNotificationArtistId, setDmAuthNotificationArtistId] = useState<
-    string | null
+  const [pendingDmLoginAction, setPendingDmLoginAction] = useState<
+    (() => void) | null
   >(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
@@ -399,12 +395,16 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       const page = await fandomApi.discoverFandoms({ size: 100 });
       const bySlug: Record<string, FandomSummaryDto> = {};
       const joinedFromBe: string[] = [];
+      const nicknames: Record<string, string> = {};
 
       for (const fandom of page.content) {
         const slug = resolveSlugForFandomName(fandom.name);
         bySlug[slug] = fandom;
         if (fandom.joined) {
           joinedFromBe.push(slug);
+          if (fandom.myNickname) {
+            nicknames[slug] = fandom.myNickname;
+          }
         }
       }
 
@@ -448,14 +448,20 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         }
         try {
           const myComms = await fandomApi.getMyCommunities({ size: 100 });
-          const mySlugs = myComms.content.map((c) =>
-            resolveSlugForFandomName(c.fandomName)
-          );
+          const mySlugs = myComms.content.map((c) => {
+            const slug = resolveSlugForFandomName(c.fandomName);
+            if (c.myNickname) {
+              nicknames[slug] = c.myNickname;
+            }
+            return slug;
+          });
+          setCommunityNicknamesBySlug(nicknames);
           updateClientStore((prev) => ({
             ...prev,
             joinedSlugs: Array.from(new Set([...mySlugs, ...joinedFromBe])),
           }));
         } catch {
+          setCommunityNicknamesBySlug(nicknames);
           if (joinedFromBe.length > 0) {
             updateClientStore((prev) => ({
               ...prev,
@@ -463,6 +469,8 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
             }));
           }
         }
+      } else {
+        setCommunityNicknamesBySlug({});
       }
     } catch {
       setBackendConnected(false);
@@ -643,6 +651,214 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     };
   }, [authHydrated, user?.id, refreshNotifications, showToast]);
 
+  const refreshDmData = useCallback(async () => {
+    try {
+      const artistsList = await dmApi.listArtists();
+      setDmArtists(artistsList);
+    } catch {
+      // Ignore if backend unreachable
+    }
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      setDmRooms([]);
+      setDmTotalUnreadCount(0);
+      return;
+    }
+    try {
+      const [roomsList, unreadRes] = await Promise.all([
+        dmApi.listRooms(),
+        dmApi.getUnreadCount(),
+      ]);
+      setDmRooms(roomsList);
+      setDmTotalUnreadCount(unreadRes.totalUnreadCount ?? 0);
+    } catch {
+      // Keep existing state if backend unreachable
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authHydrated) return;
+    void refreshDmData();
+  }, [authHydrated, user?.id, refreshDmData]);
+
+  useEffect(() => {
+    if (!authHydrated || !user?.id) {
+      setDmRooms([]);
+      setDmTotalUnreadCount(0);
+      setActiveDmRoomId(null);
+      return;
+    }
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      return;
+    }
+
+    let cancelled = false;
+    let source: EventSource | null = null;
+    let retryTimer: number | null = null;
+    let retryCount = 0;
+
+    const connectDmSse = async () => {
+      if (cancelled) return;
+      try {
+        const ticket = await dmApi.createStreamTicket();
+        if (cancelled) return;
+        source = new EventSource(dmApi.getStreamUrl(ticket));
+
+        source.addEventListener("CONNECTED", (ev) => {
+          retryCount = 0;
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              totalUnreadCount?: number;
+            };
+            if (typeof payload.totalUnreadCount === "number") {
+              setDmTotalUnreadCount(payload.totalUnreadCount);
+            }
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.addEventListener("DM_MESSAGE", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              roomId?: number;
+              message?: DmMessageDto;
+              totalUnreadCount?: number;
+            };
+            if (typeof payload.totalUnreadCount === "number") {
+              setDmTotalUnreadCount(payload.totalUnreadCount);
+            }
+            const nextSeq = ++dmSseSeqRef.current;
+            setLastDmSseEvent({
+              type: "DM_MESSAGE",
+              roomId: payload.roomId,
+              message: payload.message,
+              totalUnreadCount: payload.totalUnreadCount,
+              seq: nextSeq,
+            });
+            void dmApi
+              .listRooms()
+              .then((rooms) => {
+                if (!cancelled) setDmRooms(rooms);
+              })
+              .catch(() => {});
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.addEventListener("DM_READ", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              roomId?: number;
+              totalUnreadCount?: number;
+            };
+            if (typeof payload.totalUnreadCount === "number") {
+              setDmTotalUnreadCount(payload.totalUnreadCount);
+            }
+            if (typeof payload.roomId === "number") {
+              setDmRooms((prev) =>
+                prev.map((r) =>
+                  r.roomId === payload.roomId ? { ...r, unreadCount: 0 } : r
+                )
+              );
+            }
+            const nextSeq = ++dmSseSeqRef.current;
+            setLastDmSseEvent({
+              type: "DM_READ",
+              roomId: payload.roomId,
+              totalUnreadCount: payload.totalUnreadCount,
+              seq: nextSeq,
+            });
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.addEventListener("DM_LIKED", (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as {
+              roomId?: number;
+              messageId?: number;
+              artistLiked?: boolean;
+              remainingFanMessages?: number;
+            };
+            if (
+              typeof payload.roomId === "number" &&
+              typeof payload.remainingFanMessages === "number"
+            ) {
+              setDmRooms((prev) =>
+                prev.map((r) =>
+                  r.roomId === payload.roomId
+                    ? {
+                        ...r,
+                        remainingFanMessages:
+                          payload.remainingFanMessages ?? r.remainingFanMessages,
+                      }
+                    : r
+                )
+              );
+            }
+            const nextSeq = ++dmSseSeqRef.current;
+            setLastDmSseEvent({
+              type: "DM_LIKED",
+              roomId: payload.roomId,
+              messageId: payload.messageId,
+              artistLiked: payload.artistLiked,
+              remainingFanMessages: payload.remainingFanMessages,
+              seq: nextSeq,
+            });
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+
+        source.onerror = () => {
+          if (source) {
+            source.close();
+            source = null;
+          }
+          if (!cancelled && retryCount < 5) {
+            const delays = [3000, 6000, 15000, 30000, 30000];
+            const delay = delays[Math.min(retryCount, delays.length - 1)];
+            retryCount += 1;
+            retryTimer = window.setTimeout(() => {
+              void connectDmSse();
+            }, delay);
+          }
+        };
+      } catch {
+        if (!cancelled && retryCount < 5) {
+          const delays = [3000, 6000, 15000, 30000, 30000];
+          const delay = delays[Math.min(retryCount, delays.length - 1)];
+          retryCount += 1;
+          retryTimer = window.setTimeout(() => {
+            void connectDmSse();
+          }, delay);
+        }
+      }
+    };
+
+    void connectDmSse();
+
+    const handleFocus = () => {
+      void refreshDmData();
+    };
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", handleFocus);
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
+      if (source) {
+        source.close();
+      }
+    };
+  }, [authHydrated, user?.id, refreshDmData]);
+
   // Merge static catalog with any additional communities created on BE
   const allArtistsCatalog: FeaturedArtist[] = useMemo(() => {
     const seenSlugs = new Set<string>();
@@ -762,7 +978,11 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   const logoutDemo = useCallback(() => {
     void authApi.logout();
     updateClientStore((prev) => ({ ...prev, user: null }));
-    setActiveDmArtistId(null);
+    setActiveDmRoomId(null);
+    setDmRooms([]);
+    setDmTotalUnreadCount(0);
+    setCommunityNicknamesBySlug({});
+    setDmMode("closed");
     showToast("Signed out");
   }, [showToast]);
 
@@ -789,6 +1009,37 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     setShowLoginModal(true);
   }, []);
 
+  const openJoinNicknameModal = useCallback(
+    (slug: string, mode: "join" | "edit" = "join", onSuccess?: () => void) => {
+      if (!user) {
+        openLoginModal(() => {
+          openJoinNicknameModal(slug, mode, onSuccess);
+        });
+        return;
+      }
+      const beFandom = fandomsBySlug[slug];
+      if (!beFandom) {
+        showToast("Community data is still loading, please try again.");
+        return;
+      }
+      setNicknameModalState({
+        open: true,
+        mode,
+        slug,
+        fandomId: beFandom.id,
+        fandomName: beFandom.name,
+        bannerUrl: beFandom.bannerUrl,
+        initialNickname:
+          communityNicknamesBySlug[slug] ??
+          beFandom.myNickname ??
+          user.nickname ??
+          "",
+        onSuccess,
+      });
+    },
+    [user, fandomsBySlug, communityNicknamesBySlug, openLoginModal, showToast]
+  );
+
   const toggleJoinCommunity = useCallback(
     async (slug: string) => {
       if (!user) {
@@ -800,6 +1051,11 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
 
       const exists = joinedSlugs.includes(slug);
       const beFandom = fandomsBySlug[slug];
+
+      if (!exists && beFandom && getStoredTokens()?.accessToken) {
+        openJoinNicknameModal(slug, "join");
+        return;
+      }
 
       if (beFandom && getStoredTokens()?.accessToken) {
         try {
@@ -813,6 +1069,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
             [slug]: {
               ...beFandom,
               joined: !exists,
+              myNickname: exists ? null : beFandom.myNickname,
               memberCount: Math.max(
                 0,
                 beFandom.memberCount + (exists ? -1 : 1)
@@ -832,6 +1089,14 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      if (exists) {
+        setCommunityNicknamesBySlug((prev) => {
+          const next = { ...prev };
+          delete next[slug];
+          return next;
+        });
+      }
+
       updateClientStore((prev) => ({
         ...prev,
         joinedSlugs: exists
@@ -839,8 +1104,19 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
           : Array.from(new Set([slug, ...prev.joinedSlugs])),
       }));
       showToast(exists ? "Left community" : "Joined community!");
+      if (getStoredTokens()?.accessToken) {
+        void refreshDmData();
+      }
     },
-    [user, joinedSlugs, fandomsBySlug, openLoginModal, showToast]
+    [
+      user,
+      joinedSlugs,
+      fandomsBySlug,
+      openLoginModal,
+      openJoinNicknameModal,
+      showToast,
+      refreshDmData,
+    ]
   );
 
   const toggleLikePost = useCallback((postId: string) => {
@@ -896,70 +1172,128 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   );
 
   const openDmHome = useCallback(() => {
-    setActiveDmArtistId(null);
+    setActiveDmRoomId(null);
     setDmMode("home");
-  }, []);
+    void refreshDmData();
+  }, [refreshDmData]);
 
-  const openDmArtistList = useCallback((tab = "Recommended") => {
-    setActiveDmArtistId(null);
-    setDmSelectedTab(tab);
-    setDmMode("artist-list");
-  }, []);
+  const openDmArtistList = useCallback(
+    (tab = "Recommended") => {
+      setActiveDmRoomId(null);
+      setDmSelectedTab(tab);
+      setDmMode("artist-list");
+      void refreshDmData();
+    },
+    [refreshDmData]
+  );
 
-  const openDmForChip = useCallback((chip: DmArtistChip) => {
-    setActiveDmArtistId(null);
-    setDmSelectedTab(chip.name);
-    setDmMode("artist-list");
-  }, []);
-
-  const openDmChat = useCallback(
-    (artistId: string) => {
+  const openDmRoom = useCallback(
+    (roomId: number) => {
       if (!user) {
-        setDmAuthNotificationArtistId(artistId);
+        setPendingDmLoginAction(() => () => {
+          setActiveDmRoomId(roomId);
+          setDmMode("chat");
+        });
         return;
       }
-      setActiveDmArtistId(artistId);
+      setActiveDmRoomId(roomId);
       setDmMode("chat");
     },
     [user]
   );
 
-  const closeDmChat = useCallback(() => {
-    setActiveDmArtistId(null);
-    setDmMode("artist-list");
-  }, []);
+  const openDmWithArtist = useCallback(
+    async (artistUserId: number, fallbackSlug?: string) => {
+      if (!user) {
+        setPendingDmLoginAction(() => () => {
+          void openDmWithArtist(artistUserId, fallbackSlug);
+        });
+        return;
+      }
 
-  const sendDmMessage = useCallback((artistId: string, text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const msg: DmChatMessage = {
-      id: `m-${Date.now()}`,
-      sender: "user",
-      text: trimmed,
-      timestamp: formatCurrentTime(),
-    };
-    setDmThreads((prev) => ({
-      ...prev,
-      [artistId]: [...(prev[artistId] ?? []), msg],
-    }));
+      const artist = dmArtists.find((a) => a.artistUserId === artistUserId);
+      if (artist?.subscribed && artist.roomId) {
+        setActiveDmRoomId(artist.roomId);
+        setDmMode("chat");
+        return;
+      }
 
-    window.setTimeout(() => {
-      const replyText =
-        ARTIST_AUTO_REPLIES[
-        Math.floor(Math.random() * ARTIST_AUTO_REPLIES.length)
-        ];
-      const reply: DmChatMessage = {
-        id: `r-${Date.now()}`,
-        sender: "artist",
-        text: replyText,
-        timestamp: formatCurrentTime(),
+      const subscribeAndOpen = async () => {
+        try {
+          const room = await dmApi.subscribeArtist(artistUserId);
+          await refreshDmData();
+          setActiveDmRoomId(room.roomId);
+          setDmMode("chat");
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : "Could not open artist DM."
+          );
+        }
       };
-      setDmThreads((prev) => ({
-        ...prev,
-        [artistId]: [...(prev[artistId] ?? []), reply],
-      }));
-    }, 900);
-  }, []);
+
+      const slug = artist
+        ? resolveSlugForFandomName(artist.fandomName)
+        : fallbackSlug;
+
+      if (artist && !artist.joinedFandom && slug && fandomsBySlug[slug]) {
+        openJoinNicknameModal(slug, "join", () => {
+          void subscribeAndOpen();
+        });
+        return;
+      }
+
+      await subscribeAndOpen();
+    },
+    [user, dmArtists, fandomsBySlug, openJoinNicknameModal, refreshDmData, showToast]
+  );
+
+  const openDmForChip = useCallback(
+    (chip: DmArtistChip) => {
+      const matched = dmArtists.find(
+        (a) =>
+          a.stageName.toLowerCase() === chip.name.toLowerCase() ||
+          resolveSlugForFandomName(a.fandomName) === chip.slug
+      );
+      if (matched) {
+        void openDmWithArtist(matched.artistUserId, chip.slug);
+        return;
+      }
+      setActiveDmRoomId(null);
+      setDmSelectedTab(chip.name);
+      setDmMode("artist-list");
+    },
+    [dmArtists, openDmWithArtist]
+  );
+
+  const openDirectChat = useCallback(
+    async (targetUserId: number) => {
+      if (!user) {
+        openLoginModal(() => {
+          void openDirectChat(targetUserId);
+        });
+        return;
+      }
+      try {
+        const room = await dmApi.openDirectRoom(targetUserId);
+        await refreshDmData();
+        setActiveDmRoomId(room.roomId);
+        setDmMode("chat");
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? err.message
+            : "Only mutually followed users can message directly."
+        );
+      }
+    },
+    [user, openLoginModal, refreshDmData, showToast]
+  );
+
+  const closeDmChat = useCallback(() => {
+    setActiveDmRoomId(null);
+    setDmMode("home");
+    void refreshDmData();
+  }, [refreshDmData]);
 
   const addToCart = useCallback(
     (item: Omit<CartItem, "quantity">) => {
@@ -1007,7 +1341,9 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         logoutDemo,
         addJelly,
         joinedSlugs,
+        communityNicknamesBySlug,
         toggleJoinCommunity,
+        openJoinNicknameModal,
         likedPostIds,
         toggleLikePost,
         postComments,
@@ -1018,14 +1354,20 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         setDmMode,
         dmSelectedTab,
         setDmSelectedTab,
-        activeDmArtistId,
+        dmArtists,
+        dmRooms,
+        activeDmRoomId,
+        setActiveDmRoomId,
+        dmTotalUnreadCount,
+        lastDmSseEvent,
+        refreshDmData,
         openDmHome,
         openDmArtistList,
         openDmForChip,
-        openDmChat,
+        openDmWithArtist,
+        openDmRoom,
+        openDirectChat,
         closeDmChat,
-        dmThreads,
-        sendDmMessage,
         cart,
         addToCart,
         updateCartQty,
@@ -1049,24 +1391,90 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       <WeverseDmWidget
         mode={dmMode}
         selectedTab={dmSelectedTab}
-        activeArtistId={activeDmArtistId}
-        threads={dmThreads}
-        isLoggedIn={Boolean(user)}
+        activeRoomId={activeDmRoomId}
+        rooms={dmRooms}
+        artists={dmArtists}
+        totalUnreadCount={dmTotalUnreadCount}
+        lastSseEvent={lastDmSseEvent}
+        currentUser={user}
         onModeChange={setDmMode}
         onSelectTab={setDmSelectedTab}
-        onSelectArtistRow={openDmChat}
+        onSelectArtist={(artist) => {
+          void openDmWithArtist(artist.artistUserId);
+        }}
+        onSelectRoom={openDmRoom}
         onBackFromChat={closeDmChat}
-        onSendMessage={sendDmMessage}
+        onRefreshDmData={refreshDmData}
+        onOpenEditNickname={(fandomName) => {
+          const slug = resolveSlugForFandomName(fandomName);
+          openJoinNicknameModal(slug, "edit");
+        }}
+        onRequestLogin={openLoginModal}
+        onShowToast={showToast}
       />
 
+      {/* Community Nickname Modal (Join or Edit per community) */}
+      {nicknameModalState && (
+        <JoinCommunityNicknameModal
+          open={nicknameModalState.open}
+          mode={nicknameModalState.mode}
+          fandomId={nicknameModalState.fandomId}
+          fandomName={nicknameModalState.fandomName}
+          bannerUrl={nicknameModalState.bannerUrl}
+          initialNickname={nicknameModalState.initialNickname}
+          onClose={() => setNicknameModalState(null)}
+          onSubmit={async (nick) => {
+            const modal = nicknameModalState;
+            const res =
+              modal.mode === "join"
+                ? await fandomApi.joinFandom(modal.fandomId, nick)
+                : await fandomApi.updateMyNickname(modal.fandomId, nick);
+            const savedNick = res.nickname ?? nick;
+            setCommunityNicknamesBySlug((prev) => ({
+              ...prev,
+              [modal.slug]: savedNick,
+            }));
+            setFandomsBySlug((prev) => {
+              const existing = prev[modal.slug];
+              if (!existing) return prev;
+              return {
+                ...prev,
+                [modal.slug]: {
+                  ...existing,
+                  joined: true,
+                  myNickname: savedNick,
+                  memberCount:
+                    modal.mode === "join" && !existing.joined
+                      ? existing.memberCount + 1
+                      : existing.memberCount,
+                },
+              };
+            });
+            updateClientStore((prev) => ({
+              ...prev,
+              joinedSlugs: Array.from(new Set([modal.slug, ...prev.joinedSlugs])),
+            }));
+            setNicknameModalState(null);
+            showToast(
+              modal.mode === "join"
+                ? `Joined ${modal.fandomName} as ${savedNick}`
+                : `Updated ${modal.fandomName} nickname to ${savedNick}`
+            );
+            await refreshCommunitiesFromBackend();
+            await refreshDmData();
+            modal.onSuccess?.();
+          }}
+        />
+      )}
+
       {/* Authentic Weverse DM Notification Modal */}
-      {dmAuthNotificationArtistId && (
+      {pendingDmLoginAction && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Notification"
           className="fixed inset-0 z-[155] flex items-center justify-center bg-black/45 px-[16px]"
-          onClick={() => setDmAuthNotificationArtistId(null)}
+          onClick={() => setPendingDmLoginAction(null)}
         >
           <div
             className="w-full max-w-[400px] rounded-[16px] bg-white px-[24px] pb-[24px] pt-[28px] text-center shadow-[0_16px_48px_rgba(0,0,0,0.24)]"
@@ -1083,7 +1491,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
             <div className="mt-[24px] grid grid-cols-2 gap-[10px]">
               <button
                 type="button"
-                onClick={() => setDmAuthNotificationArtistId(null)}
+                onClick={() => setPendingDmLoginAction(null)}
                 className="h-[46px] rounded-[8px] border border-[#e4e4e4] bg-white text-[14px] font-bold text-[#111111] transition-colors hover:bg-[#f7f8fa]"
               >
                 Cancel
@@ -1091,12 +1499,9 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  const targetArtistId = dmAuthNotificationArtistId;
-                  setDmAuthNotificationArtistId(null);
-                  openLoginModal(() => {
-                    setActiveDmArtistId(targetArtistId);
-                    setDmMode("chat");
-                  });
+                  const nextAction = pendingDmLoginAction;
+                  setPendingDmLoginAction(null);
+                  openLoginModal(nextAction);
                 }}
                 className="h-[46px] rounded-[8px] bg-[#00cbd5] text-[14px] font-bold text-white transition-colors hover:bg-[#00b8c1]"
               >

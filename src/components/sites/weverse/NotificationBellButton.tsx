@@ -36,6 +36,9 @@ export function resolveNotificationHref(item: NotificationDto): string {
   if (t === "NEW_FOLLOWER" || targetType === "USER") {
     return item.targetId ? `/users/${item.targetId}` : "/profile";
   }
+  if (t === "DM_MESSAGE" || t === "DM_LIKED" || targetType === "DM_ROOM") {
+    return "/";
+  }
   if (t === "SYSTEM") {
     return "/notifications";
   }
@@ -74,6 +77,8 @@ export function NotificationBellButton({
     markAllNotificationsRead,
     deleteNotificationItem,
     openLoginModal,
+    openDmRoom,
+    openDmHome,
   } = useWeverseApp();
 
   const [open, setOpen] = useState(false);
@@ -250,7 +255,19 @@ export function NotificationBellButton({
                   >
                     <Link
                       href={href}
-                      onClick={() => {
+                      onClick={(e) => {
+                        const upperType = (item.type || "").toUpperCase();
+                        if (
+                          upperType === "DM_MESSAGE" ||
+                          upperType === "DM_LIKED"
+                        ) {
+                          e.preventDefault();
+                          if (item.targetId) {
+                            openDmRoom(item.targetId);
+                          } else {
+                            openDmHome();
+                          }
+                        }
                         if (!isRead) {
                           void markNotificationRead(item.id);
                         }

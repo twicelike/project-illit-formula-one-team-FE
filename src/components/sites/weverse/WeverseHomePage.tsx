@@ -40,6 +40,7 @@ export function WeverseHomePage() {
     cart,
     dmMode,
     setDmMode,
+    dmTotalUnreadCount,
     openDmForChip,
     openDmArtistList,
     openLoginModal,
@@ -133,9 +134,14 @@ export function WeverseHomePage() {
             type="button"
             onClick={handleHeaderDmClick}
             aria-label="DM"
-            className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black transition-colors hover:bg-black/[0.04]"
+            className="relative flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black transition-colors hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
+            {user && dmTotalUnreadCount > 0 && (
+              <span className="absolute right-[3px] top-[3px] flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#e53955] px-[4px] text-[10px] font-extrabold leading-none text-white ring-2 ring-white">
+                {dmTotalUnreadCount > 99 ? "99+" : dmTotalUnreadCount}
+              </span>
+            )}
           </button>
         </div>
       </header>

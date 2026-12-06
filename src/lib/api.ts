@@ -129,6 +129,7 @@ export interface FandomSummaryDto {
   artistCount: number;
   joined: boolean;
   myRole?: string | null;
+  myNickname?: string | null;
 }
 
 export interface FandomDetailDto {
@@ -142,6 +143,7 @@ export interface FandomDetailDto {
   artistCount: number;
   joined: boolean;
   myRole?: string | null;
+  myNickname?: string | null;
   artists: ArtistProfileDto[];
   availableTabs: string[];
 }
@@ -155,7 +157,14 @@ export interface MyCommunityDto {
   memberCount: number;
   artistCount: number;
   myRole: string;
+  myNickname?: string | null;
   joinedAt?: string;
+}
+
+export interface NicknameAvailabilityDto {
+  available: boolean;
+  normalizedNickname?: string | null;
+  reason?: string | null;
 }
 
 export interface PostAuthorDto {
@@ -701,8 +710,36 @@ export const fandomApi = {
     return request<ArtistProfileDto[]>(`/fandoms/${fandomId}/artists`);
   },
 
-  async joinFandom(fandomId: number): Promise<void> {
-    await request(`/fandoms/${fandomId}/join`, { method: "POST" });
+  async checkNicknameAvailability(
+    fandomId: number,
+    nickname: string
+  ): Promise<NicknameAvailabilityDto> {
+    const qs = new URLSearchParams({ nickname });
+    return request<NicknameAvailabilityDto>(
+      `/fandoms/${fandomId}/nickname-availability?${qs.toString()}`
+    );
+  },
+
+  async joinFandom(
+    fandomId: number,
+    nickname?: string
+  ): Promise<FandomMemberDto> {
+    return request<FandomMemberDto>(
+      `/fandoms/${fandomId}/join`,
+      nickname !== undefined
+        ? { method: "POST", body: JSON.stringify({ nickname }) }
+        : { method: "POST" }
+    );
+  },
+
+  async updateMyNickname(
+    fandomId: number,
+    nickname: string
+  ): Promise<FandomMemberDto> {
+    return request<FandomMemberDto>(`/fandoms/${fandomId}/me/nickname`, {
+      method: "PATCH",
+      body: JSON.stringify({ nickname }),
+    });
   },
 
   async leaveFandom(fandomId: number): Promise<void> {
@@ -1029,6 +1066,7 @@ export interface FandomMemberDto {
   fandomId: number;
   userId: number;
   name: string;
+  nickname?: string | null;
   avatar: string | null;
   userRole: string;
   fandomRole: "MEMBER" | "VIP_MEMBER" | "ARTIST" | "MODERATOR" | string;
@@ -3220,6 +3258,8 @@ export type NotificationType =
   | "ARTIST_POST"
   | "ARTIST_LIVE"
   | "EVENT_STATUS"
+  | "DM_MESSAGE"
+  | "DM_LIKED"
   | "SYSTEM";
 
 export interface NotificationDto {
@@ -3298,5 +3338,256 @@ export const notificationApi = {
     return request<{ deletedCount: number }>("/notifications/read", {
       method: "DELETE",
     });
+  },
+};
+
+// ==================== 12. DIRECT MESSAGE (WEVERSE DM) API ====================
+
+export type DmRoomType = "ARTIST_CHANNEL" | "DIRECT";
+export type DmMessageType = "TEXT" | "IMAGE";
+
+export interface DmArtistItemDto {
+  artistUserId: number;
+  stageName: string;
+  avatar?: string | null;
+  verified: boolean;
+  fandomId: number;
+  fandomName: string;
+  statusText?: string | null;
+  allowFanReplies: boolean;
+  subscribed: boolean;
+  muted: boolean;
+  blocked: boolean;
+  joinedFandom: boolean;
+  communityNickname?: string | null;
+  roomId?: number | null;
+  unreadCount: number;
+  subscriberCount: number;
+}
+
+export interface DmRoomSummaryDto {
+  roomId: number;
+  type: DmRoomType | string;
+  fandomId?: number | null;
+  fandomName?: string | null;
+  partnerUserId: number;
+  partnerName: string;
+  partnerAvatar?: string | null;
+  partnerRole: string;
+  partnerVerified: boolean;
+  statusText?: string | null;
+  allowFanReplies: boolean;
+  muted: boolean;
+  communityNickname?: string | null;
+  lastMessagePreview?: string | null;
+  lastMessageAt?: string | null;
+  unreadCount: number;
+  remainingFanMessages: number;
+}
+
+export interface DmMessageDto {
+  id: number;
+  roomId: number;
+  senderId: number;
+  senderName: string;
+  senderAvatar?: string | null;
+  senderRole: string;
+  senderVerified: boolean;
+  recipientUserId?: number | null;
+  isBroadcast: boolean;
+  messageType: DmMessageType | string;
+  content?: string | null;
+  mediaUrl?: string | null;
+  artistLiked: boolean;
+  createdAt: string;
+  mine: boolean;
+}
+
+export interface DmArtistFanThreadDto {
+  fanUserId: number;
+  fanNickname: string;
+  fanAvatar?: string | null;
+  blocked: boolean;
+  messageCount: number;
+  lastMessagePreview?: string | null;
+  lastMessageAt?: string | null;
+  lastMessageFromFan: boolean;
+}
+
+export interface DmMessagesResponseDto {
+  room: DmRoomSummaryDto;
+  messages: PageResponse<DmMessageDto>;
+  remainingFanMessages: number;
+}
+
+export const dmApi = {
+  async listArtists(params?: {
+    fandomId?: number;
+    keyword?: string;
+  }): Promise<DmArtistItemDto[]> {
+    const qs = new URLSearchParams();
+    if (params?.fandomId != null) qs.set("fandomId", String(params.fandomId));
+    if (params?.keyword) qs.set("keyword", params.keyword);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<DmArtistItemDto[]>(`/dm/artists${suffix}`);
+  },
+
+  async subscribeArtist(artistId: number): Promise<DmRoomSummaryDto> {
+    return request<DmRoomSummaryDto>(`/dm/artists/${artistId}/subscribe`, {
+      method: "POST",
+    });
+  },
+
+  async unsubscribeArtist(artistId: number): Promise<void> {
+    await request<void>(`/dm/artists/${artistId}/subscribe`, {
+      method: "DELETE",
+    });
+  },
+
+  async muteArtist(artistId: number, muted: boolean): Promise<DmArtistItemDto> {
+    return request<DmArtistItemDto>(`/dm/artists/${artistId}/mute`, {
+      method: "PATCH",
+      body: JSON.stringify({ muted }),
+    });
+  },
+
+  async listRooms(): Promise<DmRoomSummaryDto[]> {
+    return request<DmRoomSummaryDto[]>("/dm/rooms");
+  },
+
+  async getUnreadCount(): Promise<{ totalUnreadCount: number }> {
+    return request<{ totalUnreadCount: number }>("/dm/unread-count");
+  },
+
+  async openDirectRoom(targetUserId: number): Promise<DmRoomSummaryDto> {
+    return request<DmRoomSummaryDto>(`/dm/direct/${targetUserId}`, {
+      method: "POST",
+    });
+  },
+
+  async getRoomMessages(
+    roomId: number,
+    params?: { page?: number; size?: number }
+  ): Promise<DmMessagesResponseDto> {
+    const qs = new URLSearchParams();
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 30));
+    return request<DmMessagesResponseDto>(
+      `/dm/rooms/${roomId}/messages?${qs.toString()}`
+    );
+  },
+
+  async sendRoomMessage(
+    roomId: number,
+    input: { content?: string; mediaUrl?: string }
+  ): Promise<DmMessageDto> {
+    return request<DmMessageDto>(`/dm/rooms/${roomId}/messages`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async markRoomRead(roomId: number): Promise<{ totalUnreadCount: number }> {
+    return request<{ totalUnreadCount: number }>(`/dm/rooms/${roomId}/read`, {
+      method: "PATCH",
+    });
+  },
+
+  async getArtistStudio(): Promise<DmArtistItemDto> {
+    return request<DmArtistItemDto>("/dm/artist/studio");
+  },
+
+  async sendBroadcast(input: {
+    content?: string;
+    mediaUrl?: string;
+  }): Promise<DmMessageDto> {
+    return request<DmMessageDto>("/dm/artist/broadcast", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async listArtistBroadcasts(params?: {
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<DmMessageDto>> {
+    const qs = new URLSearchParams();
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 30));
+    return request<PageResponse<DmMessageDto>>(
+      `/dm/artist/broadcasts?${qs.toString()}`
+    );
+  },
+
+  async listArtistFanThreads(): Promise<DmArtistFanThreadDto[]> {
+    return request<DmArtistFanThreadDto[]>("/dm/artist/threads");
+  },
+
+  async getArtistFanThreadMessages(
+    fanUserId: number,
+    params?: { page?: number; size?: number }
+  ): Promise<PageResponse<DmMessageDto>> {
+    const qs = new URLSearchParams();
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 50));
+    return request<PageResponse<DmMessageDto>>(
+      `/dm/artist/threads/${fanUserId}/messages?${qs.toString()}`
+    );
+  },
+
+  async getArtistReplies(params?: {
+    page?: number;
+    size?: number;
+  }): Promise<PageResponse<DmMessageDto>> {
+    const qs = new URLSearchParams();
+    qs.set("page", String(params?.page ?? 0));
+    qs.set("size", String(params?.size ?? 30));
+    return request<PageResponse<DmMessageDto>>(
+      `/dm/artist/replies?${qs.toString()}`
+    );
+  },
+
+  async replyToFan(
+    fanUserId: number,
+    input: { content?: string; mediaUrl?: string }
+  ): Promise<DmMessageDto> {
+    return request<DmMessageDto>(`/dm/artist/replies/${fanUserId}`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async toggleLikeMessage(messageId: number): Promise<DmMessageDto> {
+    return request<DmMessageDto>(`/dm/messages/${messageId}/like`, {
+      method: "PATCH",
+    });
+  },
+
+  async updateArtistSettings(input: {
+    statusText?: string;
+    allowFanReplies?: boolean;
+  }): Promise<DmArtistItemDto> {
+    return request<DmArtistItemDto>("/dm/artist/settings", {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async blockSubscriber(fanUserId: number, blocked: boolean): Promise<void> {
+    await request<void>(`/dm/artist/subscribers/${fanUserId}/block`, {
+      method: "PATCH",
+      body: JSON.stringify({ blocked }),
+    });
+  },
+
+  async createStreamTicket(): Promise<string> {
+    const res = await request<{ ticket: string }>("/dm/stream-ticket", {
+      method: "POST",
+    });
+    return res.ticket;
+  },
+
+  getStreamUrl(ticket: string): string {
+    return `${API_BASE_URL}/dm/stream?ticket=${encodeURIComponent(ticket)}`;
   },
 };
