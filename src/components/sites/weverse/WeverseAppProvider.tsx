@@ -43,6 +43,7 @@ import {
   type DmSseEventPayload,
   type DmWidgetMode,
 } from "./WeverseDmWidget";
+import { WeverseAiChatWidget } from "./WeverseAiChatWidget";
 
 export interface DemoUser {
   id?: number;
@@ -1409,6 +1410,13 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
           const slug = resolveSlugForFandomName(fandomName);
           openJoinNicknameModal(slug, "edit");
         }}
+        onRequestLogin={openLoginModal}
+        onShowToast={showToast}
+      />
+
+      {/* Global Weverse AI RAG Chatbot Widget (authenticated users only) */}
+      <WeverseAiChatWidget
+        user={user}
         onRequestLogin={openLoginModal}
         onShowToast={showToast}
       />

@@ -439,6 +439,10 @@ async function tryRefreshTokens(): Promise<StoredTokens | null> {
   return refreshPromise;
 }
 
+export function refreshAccessToken(): Promise<StoredTokens | null> {
+  return tryRefreshTokens();
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
