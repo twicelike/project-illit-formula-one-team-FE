@@ -35,14 +35,14 @@ export async function generateMetadata({
   const numericMatch = /^(?:be-)?(\d+)$/.exec(id);
   if (numericMatch) {
     return {
-      title: `Official Notice & Event #${numericMatch[1]} - Weverse`,
+      title: `Official Notice & Event #${numericMatch[1]} - IllitOne`,
       description:
-        "View official Weverse community event details, remaining capacity, and claim your electronic event ticket.",
+        "View official IllitOne community event details, remaining capacity, and claim your electronic event ticket.",
     };
   }
   const notice = resolveNotice(id);
   return {
-    title: `${notice.title} - Weverse`,
+    title: `${notice.title} - IllitOne`,
     description: notice.intro,
   };
 }

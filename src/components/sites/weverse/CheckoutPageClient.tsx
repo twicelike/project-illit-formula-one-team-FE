@@ -293,7 +293,7 @@ export function CheckoutPageClient() {
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -314,7 +314,7 @@ export function CheckoutPageClient() {
           <button
             type="button"
             onClick={openDmHome}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -361,7 +361,7 @@ export function CheckoutPageClient() {
                 href="/shop"
                 className="mt-[16px] inline-flex h-[40px] items-center rounded-full bg-black px-[20px] text-[13px] font-bold text-white no-underline hover:bg-[#00cbd5]"
               >
-                Browse Weverse Shop
+                Browse IllitOne Shop
               </Link>
             </div>
           ) : (

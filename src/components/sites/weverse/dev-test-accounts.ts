@@ -44,7 +44,7 @@ export const DEV_TEST_ACCOUNTS: DevTestAccountPreset[] = [
   },
   {
     role: "ADMIN",
-    label: "Weverse Admin",
+    label: "IllitOne Admin",
     subtitle: "Quản trị viên hệ thống",
     email: "admin@weverse.local",
     shortLabel: "Admin",

@@ -254,7 +254,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
   };
 
   const displayName =
-    artistDetail?.stageName || publicUser?.name || `Weverse User #${userId}`;
+    artistDetail?.stageName || publicUser?.name || `IllitOne User #${userId}`;
   const isArtist =
     publicUser?.role?.toUpperCase() === "ARTIST" || Boolean(artistDetail);
   const avatarUrl =
@@ -280,7 +280,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
           </button>
           <Link
             href="/"
-            aria-label="Weverse Home"
+            aria-label="IllitOne Home"
             className="flex items-center text-black no-underline"
           >
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
@@ -303,7 +303,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
             onClick={() =>
               setDmMode(dmMode === "closed" ? "home" : "minimized")
             }
-            aria-label="Weverse DM"
+            aria-label="IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -336,7 +336,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
               href="/"
               className="mt-[14px] inline-block rounded-full bg-[#00cbd5] px-[20px] py-[8px] text-[13px] font-bold text-white no-underline"
             >
-              Back to Weverse Home
+              Back to IllitOne Home
             </Link>
           </div>
         ) : (
@@ -387,7 +387,7 @@ export function PublicUserProfileClient({ userId }: { userId: number }) {
                     </div>
                     <p className="mb-0 mt-[6px] text-[13px] text-[#666666]">
                       {artistDetail?.bio ||
-                        `Weverse ${
+                        `IllitOne ${
                           isArtist ? "Official Artist" : "Community Member"
                         }`}
                     </p>

@@ -119,7 +119,7 @@ export function WeverseHomePage() {
           <h1 className="m-0 flex items-center">
             <Link
               href="/"
-              aria-label="Weverse"
+              aria-label="IllitOne"
               onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
               className="flex items-center text-black no-underline"
             >

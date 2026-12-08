@@ -1247,7 +1247,7 @@ export function WeverseLiveSection({
       if (created.status.toUpperCase() === "LIVE") {
         // Setting activeLive triggers the useEffect which automatically starts the webcam stream once
         setActiveLive(created);
-        onShowToast("Your Weverse LIVE broadcast is now ON AIR!");
+        onShowToast("Your IllitOne LIVE broadcast is now ON AIR!");
       } else {
         onShowToast("Upcoming LIVE broadcast scheduled!");
       }
@@ -1764,7 +1764,7 @@ export function WeverseLiveSection({
       {/* ==================== SCREEN 1.6: BROADCAST CARDS GRID ==================== */}
       {loadingLives ? (
         <div className="wev-community-card p-[40px] text-center text-[14px] text-[#8e8e8e]">
-          Loading {fandomName} Weverse LIVE broadcasts...
+          Loading {fandomName} IllitOne LIVE broadcasts...
         </div>
       ) : displayedGridItems.length === 0 ? (
         <div className="wev-community-card p-[40px] text-center">
@@ -1986,7 +1986,7 @@ export function WeverseLiveSection({
         </div>
       )}
 
-      {/* ==================== SCREEN 2: WEVERSE LIVE 2-COLUMN THEATER ROOM MODAL ==================== */}
+      {/* ==================== SCREEN 2: ILLITONE LIVE 2-COLUMN THEATER ROOM MODAL ==================== */}
       {activeLive && (
         <div
           role="dialog"
@@ -2640,7 +2640,7 @@ export function WeverseLiveSection({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Weverse Artist LIVE Studio"
+          aria-label="IllitOne Artist LIVE Studio"
           className="fixed inset-0 z-[170] flex items-center justify-center overflow-y-auto bg-black/70 p-[16px]"
           onClick={() => setShowStudioModal(false)}
         >
@@ -2651,7 +2651,7 @@ export function WeverseLiveSection({
             <div className="flex flex-wrap items-center justify-between gap-[10px]">
               <div>
                 <h2 className="m-0 text-[20px] font-extrabold text-[#111111]">
-                  Weverse Artist LIVE Studio
+                  IllitOne Artist LIVE Studio
                 </h2>
                 <p className="mb-0 mt-[2px] text-[12px] text-[#64748b]">
                   Broadcast live to {fandomName} via Camera, Screen Share, or

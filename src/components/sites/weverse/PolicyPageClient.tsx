@@ -37,12 +37,12 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   privacy: {
     slug: "privacy",
     shortLabel: "Privacy Policy",
-    title: "Weverse Company Privacy Policy",
+    title: "IllitOne Company Privacy Policy",
     effectiveDate: "Effective Date: October 15, 2026",
     intro:
-      "Weverse Company Inc. ('Weverse', 'we', or 'us') respects the privacy of all global fandom members and complies with applicable data protection laws across Korea, the EU/UK, the United States, and Japan.",
+      "IllitOne Company Inc. ('IllitOne', 'we', or 'us') respects the privacy of all global fandom members and complies with applicable data protection laws across Korea, the EU/UK, the United States, and Japan.",
     easyIntro:
-      "Quick Overview: We only collect the details needed to keep your Weverse communities, DM chats, and Shop orders running safely — and you stay in full control of your preferences.",
+      "Quick Overview: We only collect the details needed to keep your IllitOne communities, DM chats, and Shop orders running safely — and you stay in full control of your preferences.",
     sections: [
       {
         id: "sec-1",
@@ -58,9 +58,9 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         id: "sec-2",
         title: "2. Purpose of Processing Personal Information",
         easySummary:
-          "Delivering community feeds, Weverse LIVE notifications, Weverse DM messaging, and merch delivery.",
+          "Delivering community feeds, IllitOne LIVE notifications, IllitOne DM messaging, and merch delivery.",
         body: [
-          "Personal information is used strictly to authenticate your account, personalize community feeds, process Weverse DM subscriptions and Shop orders, prevent spam or unauthorized access, and provide customer support.",
+          "Personal information is used strictly to authenticate your account, personalize community feeds, process IllitOne DM subscriptions and Shop orders, prevent spam or unauthorized access, and provide customer support.",
         ],
       },
       {
@@ -78,7 +78,7 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         easySummary:
           "Shared only with logistics carriers and payment processors required to deliver your orders.",
         body: [
-          "Weverse does not sell your personal information. Cloud hosting is operated on Amazon Web Services, Inc. and NAVER Cloud under strict encryption and access-control agreements.",
+          "IllitOne does not sell your personal information. Cloud hosting is operated on Amazon Web Services, Inc. and NAVER Cloud under strict encryption and access-control agreements.",
         ],
       },
       {
@@ -94,10 +94,10 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         id: "sec-6",
         title: "6. Contact & Privacy Protection Officer",
         easySummary:
-          "Reach our dedicated privacy team anytime at privacy@weverse.io or ussupport@weverse.io.",
+          "Reach our dedicated privacy team anytime at privacy@illitone.io or support@illitone.io.",
         body: [
-          "Company Name: Weverse Company Inc. (C, 6F, PangyoTech-one Tower, 131, Bundangnaegok-ro, Bundang-gu, Seongnam-si, Gyeonggi-do, Republic of Korea).",
-          "Support E-mail: ussupport@weverse.io | Tel: 1544-0790 (South Korea).",
+          "Company Name: IllitOne Company Inc. (C, 6F, PangyoTech-one Tower, 131, Bundangnaegok-ro, Bundang-gu, Seongnam-si, Gyeonggi-do, Republic of Korea).",
+          "Support E-mail: support@illitone.io | Tel: 1544-0790 (South Korea).",
         ],
       },
     ],
@@ -105,27 +105,27 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   terms: {
     slug: "terms",
     shortLabel: "Terms and Conditions",
-    title: "Weverse Terms and Conditions",
+    title: "IllitOne Terms and Conditions",
     effectiveDate: "Effective Date: October 15, 2026",
     intro:
-      "These Terms and Conditions govern your access to and use of Weverse communities, LIVE broadcasts, Media, Fan Letters, Weverse DM, and integrated fan services.",
+      "These Terms and Conditions govern your access to and use of IllitOne communities, LIVE broadcasts, Media, Fan Letters, IllitOne DM, and integrated fan services.",
     easyIntro:
-      "Quick Overview: Treat artists and fellow fans with respect, keep your account credentials safe, and enjoy official Weverse features responsibly.",
+      "Quick Overview: Treat artists and fellow fans with respect, keep your account credentials safe, and enjoy official IllitOne features responsibly.",
     sections: [
       {
         id: "sec-1",
         title: "1. Purpose & Definitions",
         easySummary:
-          "Explains the relationship between Weverse Company Inc. and registered community members.",
+          "Explains the relationship between IllitOne Company Inc. and registered community members.",
         body: [
-          "These terms establish rights, obligations, and responsibilities between Weverse Company Inc. and members using Weverse web and mobile services.",
+          "These terms establish rights, obligations, and responsibilities between IllitOne Company Inc. and members using IllitOne web and mobile services.",
         ],
       },
       {
         id: "sec-2",
         title: "2. Account Registration & Membership",
         easySummary:
-          "One Weverse Account gives you unified access to communities, Shop, and Jelly.",
+          "One IllitOne Account gives you unified access to communities, Shop, and Jelly.",
         body: [
           "Members agree to provide accurate registration information and maintain account security. Individual communities may offer optional official fanclub memberships.",
         ],
@@ -136,7 +136,7 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         easySummary:
           "You own your fan posts; artist photos, videos, and LIVE replays belong to their respective rights holders.",
         body: [
-          "Copyright of artist posts, official videos, LIVE streams, and exclusive Weverse DM media remains with the artist label and Weverse Company Inc. Unauthorized commercial redistribution is prohibited.",
+          "Copyright of artist posts, official videos, LIVE streams, and exclusive IllitOne DM media remains with the artist label and IllitOne Company Inc. Unauthorized commercial redistribution is prohibited.",
         ],
       },
     ],
@@ -144,10 +144,10 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   service: {
     slug: "service",
     shortLabel: "Service Operation Policy",
-    title: "Weverse Service Operation Policy",
+    title: "IllitOne Service Operation Policy",
     effectiveDate: "Effective Date: October 15, 2026",
     intro:
-      "Our Service Operation Policy protects a safe, welcoming fandom culture across every artist community on Weverse.",
+      "Our Service Operation Policy protects a safe, welcoming fandom culture across every artist community on IllitOne.",
     easyIntro:
       "Quick Overview: No spam, harassment, impersonation, or unauthorized paid-content leaks.",
     sections: [
@@ -177,7 +177,7 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
     title: "Paid Services Terms and Conditions",
     effectiveDate: "Effective Date: October 15, 2026",
     intro:
-      "Applies to digital purchases including Weverse Jelly, Weverse DM subscriptions, paid VOD packages, and digital memberships.",
+      "Applies to digital purchases including IllitOne Jelly, IllitOne DM subscriptions, paid VOD packages, and digital memberships.",
     easyIntro:
       "Quick Overview: Transparent pricing, clear refund windows for unused Jelly/VOD, and easy subscription management.",
     sections: [
@@ -185,18 +185,18 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         id: "sec-1",
         title: "1. Jelly Recharge & Usage",
         easySummary:
-          "Jelly can be used for Weverse DM subscriptions, digital media, and eligible fan perks.",
+          "Jelly can be used for IllitOne DM subscriptions, digital media, and eligible fan perks.",
         body: [
           "Paid Jelly may be refunded within 7 days of purchase if unused. Bonus promotional Jelly granted during events is non-refundable.",
         ],
       },
       {
         id: "sec-2",
-        title: "2. Recurring Subscriptions (Weverse DM)",
+        title: "2. Recurring Subscriptions (IllitOne DM)",
         easySummary:
           "Cancel anytime before the next billing date to stop automatic renewal.",
         body: [
-          "Weverse DM subscriptions renew monthly unless cancelled at least 24 hours prior to the renewal timestamp.",
+          "IllitOne DM subscriptions renew monthly unless cancelled at least 24 hours prior to the renewal timestamp.",
         ],
       },
     ],
@@ -204,10 +204,10 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   cookie: {
     slug: "cookie",
     shortLabel: "Cookie Policy",
-    title: "Weverse Cookie Policy",
+    title: "IllitOne Cookie Policy",
     effectiveDate: "Effective Date: October 15, 2026",
     intro:
-      "Learn how Weverse uses essential, analytics, functional, and advertising cookies to improve your browsing experience.",
+      "Learn how IllitOne uses essential, analytics, functional, and advertising cookies to improve your browsing experience.",
     easyIntro:
       "Quick Overview: Essential cookies keep login & bag working; all other cookie categories are optional and editable anytime.",
     sections: [
@@ -233,11 +233,11 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   },
   join: {
     slug: "join",
-    shortLabel: "Join Weverse",
-    title: "Partner & Join Weverse",
-    effectiveDate: "Weverse Artist & Label Onboarding",
+    shortLabel: "Join IllitOne",
+    title: "Partner & Join IllitOne",
+    effectiveDate: "IllitOne Artist & Label Onboarding",
     intro:
-      "Weverse connects global artists, labels, and fans in 245+ countries and territories through Communities, LIVE, Weverse DM, and Weverse Shop.",
+      "IllitOne connects global artists, labels, and fans in 245+ countries and territories through Communities, LIVE, IllitOne DM, and IllitOne Shop.",
     easyIntro:
       "Quick Overview: Everything labels and artists need to launch an official community, live streaming channel, and global merch storefront.",
     sections: [
@@ -254,9 +254,9 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         id: "sec-2",
         title: "2. Commerce & Direct Fan Messaging",
         easySummary:
-          "Unified Weverse Shop fulfillment + 1:1 Weverse DM subscriptions.",
+          "Unified IllitOne Shop fulfillment + 1:1 IllitOne DM subscriptions.",
         body: [
-          "Integrate albums, Season's Greetings, tour pickup merch, and personalized Weverse DM communication inside one seamless platform.",
+          "Integrate albums, Season's Greetings, tour pickup merch, and personalized IllitOne DM communication inside one seamless platform.",
         ],
       },
     ],
@@ -264,10 +264,10 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   help: {
     slug: "help",
     shortLabel: "Help Center",
-    title: "Weverse Customer Help Center",
+    title: "IllitOne Customer Help Center",
     effectiveDate: "24/7 Self-Service FAQ",
     intro:
-      "Find instant answers about Weverse communities, Weverse DM chats, Jelly balance, and Weverse Shop orders.",
+      "Find instant answers about IllitOne communities, IllitOne DM chats, Jelly balance, and IllitOne Shop orders.",
     easyIntro:
       "Quick Overview: Most common questions answered in seconds — no waiting required.",
     sections: [
@@ -282,7 +282,7 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
       },
       {
         id: "sec-2",
-        title: "2. How do I start a Weverse DM conversation?",
+        title: "2. How do I start a IllitOne DM conversation?",
         easySummary:
           "Click the top-right paper plane icon or any artist chip in 'DM with your Artist!'.",
         body: [
@@ -303,10 +303,10 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   business: {
     slug: "business",
     shortLabel: "Business Registration",
-    title: "Weverse Company Business Information",
+    title: "IllitOne Company Business Information",
     effectiveDate: "Verified Corporate Filing Summary",
     intro:
-      "Official corporate registration and e-commerce intermediary disclosure for Weverse Company Inc.",
+      "Official corporate registration and e-commerce intermediary disclosure for IllitOne Company Inc.",
     easyIntro:
       "Quick Overview: Official Korean business registration #716-87-01158 and mail-order permit details.",
     sections: [
@@ -314,9 +314,9 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
         id: "sec-1",
         title: "1. Corporate Entity Details",
         easySummary:
-          "Weverse Company Inc. — CEO Yang Zooil, Seongnam-si, South Korea.",
+          "IllitOne Company Inc. — CEO Yang Zooil, Seongnam-si, South Korea.",
         body: [
-          "Company Name: Weverse Company Inc.",
+          "Company Name: IllitOne Company Inc.",
           "CEO: Yang Zooil",
           "Business Registration No.: 716-87-01158",
           "Mail Order Business Registration No.: 2022-SeongnamBundangA-0557",
@@ -329,7 +329,7 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
           "PangyoTech-one Tower, Bundang-gu | Tel: 1544-0790.",
         body: [
           "Address: C, 6F, PangyoTech-one Tower, 131, Bundangnaegok-ro, Bundang-gu, Seongnam-si, Gyeonggi-do, Republic of Korea",
-          "Tel.: 1544-0790 (Only available in South Korea) | Fax: +82 2-2144-9399 | E-mail: ussupport@weverse.io",
+          "Tel.: 1544-0790 (Only available in South Korea) | Fax: +82 2-2144-9399 | E-mail: support@illitone.io",
           "Hosted by: Amazon Web Services, Inc. and NAVER Cloud",
         ],
       },
@@ -338,12 +338,12 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
   sns: {
     slug: "sns",
     shortLabel: "Official SNS",
-    title: "Official Weverse & Weverse Shop SNS Channels",
+    title: "Official IllitOne & IllitOne Shop SNS Channels",
     effectiveDate: "Official Verified Handles",
     intro:
-      "Stay connected with official Weverse announcements, artist comeback teasers, and Weverse Shop drop schedules.",
+      "Stay connected with official IllitOne announcements, artist comeback teasers, and IllitOne Shop drop schedules.",
     easyIntro:
-      "Quick Overview: All 7 verified social handles for Weverse and Weverse Shop.",
+      "Quick Overview: All 7 verified social handles for IllitOne and IllitOne Shop.",
     sections: [],
   },
 };
@@ -351,51 +351,51 @@ const POLICY_DOCS: Record<string, PolicyDoc> = {
 const SNS_CHANNELS = [
   {
     key: "weverse-x",
-    group: "Weverse SNS",
+    group: "IllitOne SNS",
     platform: "X (Twitter)",
-    handle: "@weverseofficial",
+    handle: "@illitoneofficial",
     desc: "Real-time community openings, LIVE alerts, and global event announcements.",
   },
   {
     key: "weverse-instagram",
-    group: "Weverse SNS",
+    group: "IllitOne SNS",
     platform: "Instagram",
-    handle: "@weverseofficial",
-    desc: "Behind-the-scenes artist highlights, reels, and Weverse Con Festival updates.",
+    handle: "@illitoneofficial",
+    desc: "Behind-the-scenes artist highlights, reels, and IllitOne Con Festival updates.",
   },
   {
     key: "weverse-youtube",
-    group: "Weverse SNS",
+    group: "IllitOne SNS",
     platform: "YouTube",
-    handle: "@Weverse",
-    desc: "Official artist greeting videos, trailers, and Weverse Magazine interviews.",
+    handle: "@IllitOne",
+    desc: "Official artist greeting videos, trailers, and IllitOne Magazine interviews.",
   },
   {
     key: "weverse-tiktok",
-    group: "Weverse SNS",
+    group: "IllitOne SNS",
     platform: "TikTok",
-    handle: "@weverseofficial",
+    handle: "@illitoneofficial",
     desc: "Short-form artist challenges, comeback clips, and fandom moments.",
   },
   {
     key: "shop-x",
-    group: "Weverse Shop SNS",
+    group: "IllitOne Shop SNS",
     platform: "X (Twitter)",
-    handle: "@weverseshop",
+    handle: "@illitoneshop",
     desc: "Instant pre-order openings, Season's Greetings drops, and Black Friday alerts.",
   },
   {
     key: "shop-instagram",
-    group: "Weverse Shop SNS",
+    group: "IllitOne Shop SNS",
     platform: "Instagram",
-    handle: "@weverseshop",
+    handle: "@illitoneshop",
     desc: "Product lookbooks, unboxing previews, and official tour merch collections.",
   },
   {
     key: "shop-weibo",
-    group: "Weverse Shop SNS",
+    group: "IllitOne Shop SNS",
     platform: "Weibo",
-    handle: "@weverseshop",
+    handle: "@illitoneshop",
     desc: "Official merch schedules and regional shipping announcements.",
   },
 ];
@@ -433,7 +433,7 @@ export function PolicyPageClient({ slug }: { slug: string }) {
       <header className="sticky top-0 z-[50] flex h-[57px] items-center justify-between border-b border-[#ececec] bg-white px-[24px] max-[673px]:px-[16px]">
         <Link
           href="/"
-          aria-label="Weverse Home"
+          aria-label="IllitOne Home"
           className="flex items-center text-black no-underline"
         >
           <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
@@ -445,7 +445,7 @@ export function PolicyPageClient({ slug }: { slug: string }) {
             href="/"
             className="inline-flex h-[34px] items-center rounded-full border border-[#e4e4e4] px-[14px] text-[13px] font-semibold text-[#222222] no-underline hover:bg-[#f7f8fa]"
           >
-            Back to Weverse
+            Back to IllitOne
           </Link>
         </div>
       </header>

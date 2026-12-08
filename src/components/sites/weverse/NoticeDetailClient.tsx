@@ -217,7 +217,7 @@ export function NoticeDetailClient({
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -235,7 +235,7 @@ export function NoticeDetailClient({
           <button
             type="button"
             onClick={() => openDmArtistList(effectiveCommunityName)}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -313,7 +313,7 @@ export function NoticeDetailClient({
                   <span>{displayDate}</span>
                   <span>·</span>
                   <span>
-                    Published by {beEvent?.adminName || "Weverse Official"}
+                    Published by {beEvent?.adminName || "IllitOne Official"}
                   </span>
                   <span>·</span>
                   <Link
@@ -402,7 +402,7 @@ export function NoticeDetailClient({
                           <div className="flex items-center gap-[8px]">
                             <CheckCircleIcon className="h-[20px] w-[20px] text-[#00cbd5]" />
                             <strong className="text-[15px] font-extrabold text-white">
-                              Weverse Electronic Event Pass
+                              IllitOne Electronic Event Pass
                             </strong>
                           </div>
                           <span

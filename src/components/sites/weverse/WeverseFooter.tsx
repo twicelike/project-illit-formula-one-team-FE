@@ -54,7 +54,7 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
           onClick={() => setMobileBizOpen((prev) => !prev)}
           className="flex items-center gap-[6px] bg-transparent p-0 text-[13px] font-bold leading-[18px] text-[#767676]"
         >
-          <span>Weverse Company Business Info</span>
+          <span>IllitOne Company Business Info</span>
           <ChevronDownIcon
             className={`h-[14px] w-[14px] text-[#8e8e8e] transition-transform duration-150 ${mobileBizOpen ? "rotate-180" : ""
               }`}
@@ -66,7 +66,7 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
         </div>
       </div>
 
-      {/* Company Info Definition List — inline flow so mobile wraps cleanly with trailing dividers matching live weverse.io */}
+      {/* Company Info Definition List — inline flow so mobile wraps cleanly with trailing dividers matching live illitone.io */}
       <div
         className="wev-footer-desktop-dl mt-[20px] max-[673px]:mt-[12px]"
         data-mobile-open={mobileBizOpen ? "true" : "false"}
@@ -77,7 +77,7 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
               <dt className="mr-[6px] inline font-bold text-[#767676]">
                 Company Name
               </dt>
-              <dd className="m-0 inline">Weverse Company Inc.</dd>
+              <dd className="m-0 inline">IllitOne Company Inc.</dd>
               <span
                 aria-hidden="true"
                 className="mx-[10px] inline-block h-[11px] w-[1px] bg-[#dcdee4] align-middle"
@@ -113,7 +113,7 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
               <dt className="mr-[6px] inline font-bold text-[#767676]">
                 E-mail
               </dt>
-              <dd className="m-0 inline">ussupport@weverse.io</dd>
+              <dd className="m-0 inline">support@illitone.io</dd>
             </span>
           </div>
 
@@ -172,9 +172,9 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
 
       {/* E-Commerce Intermediary Disclaimer */}
       <p className="mb-0 mt-[14px] text-[12px] leading-[17px] text-[#8e8e8e]">
-        Some products on Weverse Shop are offered by individual third-party
-        sellers. In such cases, Weverse Company Inc. acts solely as an
-        e-commerce intermediary and is not a party to the transaction. Weverse
+        Some products on IllitOne Shop are offered by individual third-party
+        sellers. In such cases, IllitOne Company Inc. acts solely as an
+        e-commerce intermediary and is not a party to the transaction. IllitOne
         Company Inc. assumes no responsibility for the product information or
         any transactions conducted by the individual sellers.
       </p>
@@ -183,19 +183,19 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
       <div className="wev-footer-sns-row mt-[22px]">
         <div className="wev-footer-sns-group">
           <span className="text-[12px] font-bold leading-[16px] text-[#767676]">
-            Weverse SNS
+            IllitOne SNS
           </span>
           <div className="flex items-center gap-[14px]">
             <Link
               href="/policies/sns?channel=weverse-x"
-              aria-label="Weverse X"
+              aria-label="IllitOne X"
               className="text-[#8e8e8e] transition-colors hover:text-black"
             >
               <SocialXIcon className="h-[20px] w-[20px]" />
             </Link>
             <Link
               href="/policies/sns?channel=weverse-instagram"
-              aria-label="Weverse Instagram"
+              aria-label="IllitOne Instagram"
               className="transition-opacity hover:opacity-80"
             >
               <SocialInstagramIcon
@@ -205,14 +205,14 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
             </Link>
             <Link
               href="/policies/sns?channel=weverse-youtube"
-              aria-label="Weverse YouTube"
+              aria-label="IllitOne YouTube"
               className="transition-opacity hover:opacity-80"
             >
               <SocialYoutubeIcon className="h-[20px] w-[20px]" />
             </Link>
             <Link
               href="/policies/sns?channel=weverse-tiktok"
-              aria-label="Weverse TikTok"
+              aria-label="IllitOne TikTok"
               className="text-[#8e8e8e] transition-colors hover:text-black"
             >
               <SocialTiktokIcon className="h-[20px] w-[20px]" />
@@ -222,19 +222,19 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
 
         <div className="wev-footer-sns-group">
           <span className="text-[12px] font-bold leading-[16px] text-[#767676]">
-            Weverse Shop SNS
+            IllitOne Shop SNS
           </span>
           <div className="flex items-center gap-[14px]">
             <Link
               href="/policies/sns?channel=shop-x"
-              aria-label="Weverse Shop X"
+              aria-label="IllitOne Shop X"
               className="text-[#8e8e8e] transition-colors hover:text-black"
             >
               <SocialXIcon className="h-[20px] w-[20px]" />
             </Link>
             <Link
               href="/policies/sns?channel=shop-instagram"
-              aria-label="Weverse Shop Instagram"
+              aria-label="IllitOne Shop Instagram"
               className="transition-opacity hover:opacity-80"
             >
               <SocialInstagramIcon
@@ -244,7 +244,7 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
             </Link>
             <Link
               href="/policies/sns?channel=shop-weibo"
-              aria-label="Weverse Shop Weibo"
+              aria-label="IllitOne Shop Weibo"
               className="text-[#8e8e8e] transition-colors hover:text-black"
             >
               <SocialWeiboIcon className="h-[20px] w-[20px]" />
@@ -255,8 +255,8 @@ export function WeverseFooter({ onOpenCookieSettings }: WeverseFooterProps) {
 
       {/* Copyright */}
       <div className="mt-[22px] border-t border-black/[0.04] pt-[16px] text-[12px] leading-[16px] text-[#8e8e8e]">
-        © 2026 Weverse Company Inc. or its affiliates (Weverse Japan Inc. &amp;
-        Weverse America Inc.) all rights reserved.
+        © 2026 IllitOne Company Inc. or its affiliates (IllitOne Japan Inc. &amp;
+        IllitOne America Inc.) all rights reserved.
       </div>
     </footer>
   );

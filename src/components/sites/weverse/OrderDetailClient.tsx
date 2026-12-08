@@ -214,7 +214,7 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -235,7 +235,7 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
           <button
             type="button"
             onClick={openDmHome}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />

@@ -9,9 +9,9 @@ interface PageProps {
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Profile - Weverse",
+    title: "Profile - IllitOne",
     description:
-      "View Weverse member and artist profile, followers, and published posts.",
+      "View IllitOne member and artist profile, followers, and published posts.",
   };
 }
 

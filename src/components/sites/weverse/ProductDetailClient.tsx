@@ -195,7 +195,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
         productSlug: product.slug,
         skuLabel: Object.values(selectedSku.attributeCombination || {}).join(" / "),
         name: product.name,
-        artistName: product.fandomName || "Weverse Shop",
+        artistName: product.fandomName || "IllitOne Shop",
         priceUsd: Number((selectedSku.price / 100).toFixed(2)),
         image:
           selectedSku.imageUrl ||
@@ -241,7 +241,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -250,7 +250,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
             href="/shop"
             className="text-[18px] font-extrabold text-black no-underline hover:text-[#009ba3]"
           >
-            Weverse Shop
+            IllitOne Shop
           </Link>
         </div>
 
@@ -266,7 +266,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
           <button
             type="button"
             onClick={openDmHome}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -300,7 +300,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
                 href="/shop"
                 className="mt-[16px] inline-flex h-[40px] items-center rounded-full bg-black px-[20px] text-[13px] font-bold text-white no-underline hover:bg-[#00cbd5]"
               >
-                Back to Weverse Shop
+                Back to IllitOne Shop
               </Link>
             </div>
           ) : (
@@ -308,7 +308,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
               {/* Breadcrumb */}
               <nav className="mb-[18px] flex flex-wrap items-center gap-[6px] text-[12px] font-bold text-[#777777]">
                 <Link href="/shop" className="text-[#009ba3] no-underline hover:underline">
-                  Weverse Shop
+                  IllitOne Shop
                 </Link>
                 <span>/</span>
                 {product.fandomName && (
@@ -610,7 +610,7 @@ export function ProductDetailClient({ slug }: ProductDetailClientProps) {
                         <div className="flex items-center justify-between gap-[10px]">
                           <div className="flex items-center gap-[8px]">
                             <strong className="text-[14px] font-bold text-black">
-                              {rev.userName || "Weverse Fan"}
+                              {rev.userName || "IllitOne Fan"}
                             </strong>
                             <span className="rounded-full bg-[#e8f5e9] px-[8px] py-[2px] text-[10px] font-extrabold text-[#2e7d32]">
                               Verified Purchase

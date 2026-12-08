@@ -270,7 +270,7 @@ export function AdminConsoleClient() {
             memberCount: 125000,
             artistCount: art.members?.length ?? 5,
             joined: idx === 0,
-            company: { id: 1, name: "HYBE / Weverse Partner", bio: null },
+            company: { id: 1, name: "HYBE / IllitOne Partner", bio: null },
           })
         );
         if (fallbackFandoms.length > 0) {
@@ -811,7 +811,7 @@ export function AdminConsoleClient() {
         stageName: artistStageName.trim(),
         bio:
           artistBio.trim() ||
-          `Official Weverse artist profile for ${artistStageName.trim()}.`,
+          `Official IllitOne artist profile for ${artistStageName.trim()}.`,
         avatar: artistAvatar.trim() || null,
         companyId: Number(artistCompanyId),
         debutDate: debutIso,
@@ -1033,7 +1033,7 @@ export function AdminConsoleClient() {
           </button>
           <Link
             href="/"
-            aria-label="Weverse Home"
+            aria-label="IllitOne Home"
             className="flex items-center text-black no-underline"
           >
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
@@ -1062,7 +1062,7 @@ export function AdminConsoleClient() {
             onClick={() =>
               setDmMode(dmMode === "closed" ? "home" : "minimized")
             }
-            aria-label="Weverse DM"
+            aria-label="IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -1089,14 +1089,14 @@ export function AdminConsoleClient() {
             <p className="mx-auto mb-0 mt-[8px] max-w-[440px] text-[14px] leading-[21px] text-[#666666]">
               {user
                 ? `Your current account (${user.nickname}) does not have Administrator permissions to view this page.`
-                : "Please sign in with an authorized Weverse Administrator account to access the Admin & Moderation Console."}
+                : "Please sign in with an authorized IllitOne Administrator account to access the Admin & Moderation Console."}
             </p>
             <div className="mt-[22px] flex flex-wrap justify-center gap-[10px]">
               <Link
                 href="/"
                 className="inline-flex h-[42px] items-center justify-center rounded-full bg-black px-[22px] text-[13px] font-extrabold text-white no-underline hover:bg-[#222222]"
               >
-                Back to Weverse Home
+                Back to IllitOne Home
               </Link>
               <button
                 type="button"
@@ -1140,10 +1140,10 @@ export function AdminConsoleClient() {
               <div className="flex flex-wrap items-center justify-between gap-[16px]">
                 <div>
                   <span className="inline-block rounded-full bg-[#00cbd5]/20 px-[12px] py-[4px] text-[11px] font-extrabold uppercase tracking-wider text-[#00cbd5]">
-                    WEVERSE PLATFORM ADMINISTRATION
+                    ILLITONE PLATFORM ADMINISTRATION
                   </span>
                   <h1 className="m-0 mt-[8px] text-[26px] font-extrabold text-white">
-                    Weverse Admin &amp; Content Moderation Console
+                    IllitOne Admin &amp; Content Moderation Console
                   </h1>
                   <p className="mb-0 mt-[4px] text-[13px] text-white/75">
                     Manage entertainment agencies, official communities, artist
@@ -1268,7 +1268,7 @@ export function AdminConsoleClient() {
                     },
                     {
                       id: "shop",
-                      label: `Weverse Shop`,
+                      label: `IllitOne Shop`,
                     },
                     {
                       id: "moderation",
@@ -1538,7 +1538,7 @@ export function AdminConsoleClient() {
                                     </span>
                                   </div>
                                   <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
-                                    {f.company?.name || "Weverse Global"} ·{" "}
+                                    {f.company?.name || "IllitOne Global"} ·{" "}
                                     {f.memberCount.toLocaleString()} members
                                   </span>
                                 </div>
@@ -1627,7 +1627,7 @@ export function AdminConsoleClient() {
                     Provision New Artist Account
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
-                    Create a verified Weverse Artist account and optionally
+                    Create a verified IllitOne Artist account and optionally
                     assign them directly to an official community.
                   </p>
 
@@ -1674,7 +1674,7 @@ export function AdminConsoleClient() {
                           required
                           value={artistEmail}
                           onChange={(e) => setArtistEmail(e.target.value)}
-                          placeholder="artist@weverse.local"
+                          placeholder="artist@illitone.local"
                           className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
                       </div>
@@ -1746,7 +1746,7 @@ export function AdminConsoleClient() {
                         <option value="">Do not assign yet</option>
                         {fandoms.map((f) => (
                           <option key={f.id} value={f.id}>
-                            {f.name} ({f.company?.name || "Weverse"})
+                            {f.name} ({f.company?.name || "IllitOne"})
                           </option>
                         ))}
                       </select>
@@ -1773,7 +1773,7 @@ export function AdminConsoleClient() {
                         rows={2}
                         value={artistBio}
                         onChange={(e) => setArtistBio(e.target.value)}
-                        placeholder="Official Weverse artist introduction..."
+                        placeholder="Official IllitOne artist introduction..."
                         className="mt-[4px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] p-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                       />
                     </div>
@@ -1798,7 +1798,7 @@ export function AdminConsoleClient() {
                         Official Artists Directory ({artists.length})
                       </h2>
                       <span className="text-[12px] text-[#666666]">
-                        Verified idol accounts across all Weverse agencies
+                        Verified idol accounts across all IllitOne agencies
                       </span>
                     </div>
 
@@ -1853,7 +1853,7 @@ export function AdminConsoleClient() {
                               <VerifiedBadgeIcon className="h-[14px] w-[14px] shrink-0" />
                             </div>
                             <span className="block truncate text-[11px] font-bold text-[#008b94]">
-                              {art.company?.name || "Weverse Agency"}
+                              {art.company?.name || "IllitOne Agency"}
                             </span>
                             <span className="block text-[11px] text-[#8e8e8e]">
                               {(art.followersCount ?? 0).toLocaleString()}{" "}
@@ -1907,7 +1907,7 @@ export function AdminConsoleClient() {
                   </h2>
                   <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                     Manage official record labels and entertainment companies
-                    partnered with Weverse.
+                    partnered with IllitOne.
                   </p>
 
                   <form
@@ -1950,7 +1950,7 @@ export function AdminConsoleClient() {
                             ? setEditCompanyBio(e.target.value)
                             : setNewCompanyBio(e.target.value)
                         }
-                        placeholder="Official entertainment label partner on Weverse..."
+                        placeholder="Official entertainment label partner on IllitOne..."
                         className="mt-[5px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] p-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                       />
                     </div>
@@ -2008,7 +2008,7 @@ export function AdminConsoleClient() {
                           </strong>
                           <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                             {c.bio ||
-                              "Official entertainment agency partner on Weverse."}
+                              "Official entertainment agency partner on IllitOne."}
                           </p>
                         </div>
 
@@ -2261,7 +2261,7 @@ export function AdminConsoleClient() {
                         </option>
                         {fandoms.map((f) => (
                           <option key={f.id} value={f.id}>
-                            {f.name} ({f.company?.name || "Weverse"})
+                            {f.name} ({f.company?.name || "IllitOne"})
                           </option>
                         ))}
                       </select>
@@ -3278,7 +3278,7 @@ export function AdminConsoleClient() {
             )}
 
             {/* ================================================================= */}
-            {/* TAB 5B: WEVERSE SHOP ADMIN                                        */}
+            {/* TAB 5B: ILLITONE SHOP ADMIN                                        */}
             {/* ================================================================= */}
             {activeTab === "shop" && (
               <AdminShopTab fandoms={fandoms} onShowToast={showToast} />
@@ -3358,7 +3358,7 @@ export function AdminConsoleClient() {
                         <option value="">+ Select Artist to Assign...</option>
                         {artists.map((a) => (
                           <option key={a.userId} value={a.userId}>
-                            {a.stageName} ({a.company?.name || "Weverse"})
+                            {a.stageName} ({a.company?.name || "IllitOne"})
                           </option>
                         ))}
                       </select>

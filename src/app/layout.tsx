@@ -4,17 +4,8 @@ import "./weverse-fonts.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Global Fandom Platform - Weverse",
-  description: "Connect with global artists and fans on Weverse.",
-  icons: {
-    icon: [
-      {
-        url: "/sites/weverse/logo192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
-    ],
-  },
+  title: "Global Fandom Platform - IllitOne",
+  description: "Connect with global artists and fans on IllitOne.",
 };
 
 export default function RootLayout({

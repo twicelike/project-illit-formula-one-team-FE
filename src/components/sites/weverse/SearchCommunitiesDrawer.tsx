@@ -88,7 +88,7 @@ export function SearchCommunitiesDrawer({
       }
 
       if (activeFilter === "All") return true;
-      if (activeFilter === "Weverse DM") return Boolean(artist.hasDm);
+      if (activeFilter === "IllitOne DM") return Boolean(artist.hasDm);
       if (activeFilter === "New") return Boolean(artist.isNew);
       if (activeFilter === "Group") return artist.category === "Group";
       if (activeFilter === "Solo") return artist.category === "Solo";
@@ -160,7 +160,7 @@ export function SearchCommunitiesDrawer({
           </div>
           {searchingBe && (
             <span className="mt-[4px] block px-[6px] text-[11px] text-[#8e8e8e]">
-              Searching Weverse...
+              Searching IllitOne...
             </span>
           )}
         </div>
@@ -355,7 +355,7 @@ export function SearchCommunitiesDrawer({
                                 <VerifiedBadgeIcon className="h-[13px] w-[13px] shrink-0" />
                               </div>
                               <span className="block truncate text-[11px] text-[#8e8e8e]">
-                                {a.company?.name || "Weverse Artist"}
+                                {a.company?.name || "IllitOne Artist"}
                               </span>
                             </div>
                           </Link>

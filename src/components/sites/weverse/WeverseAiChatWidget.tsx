@@ -50,8 +50,8 @@ interface WeverseAiChatWidgetProps {
 const MAX_INPUT_CHARS = 1500;
 
 const SUGGESTED_PROMPTS = [
-  "Gợi ý sản phẩm bán chạy trên Weverse Shop",
-  "Hiện có mã giảm giá nào trên Weverse Shop?",
+  "Gợi ý sản phẩm bán chạy trên IllitOne Shop",
+  "Hiện có mã giảm giá nào trên IllitOne Shop?",
   "Kiểm tra đơn hàng và số dư ví Jelly của tôi",
   "Cộng đồng nào có đông thành viên nhất?",
 ];
@@ -554,13 +554,13 @@ export function WeverseAiChatWidget({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Mở trợ lý AI Weverse"
+        aria-label="Mở trợ lý AI IllitOne"
         className="fixed bottom-[20px] left-[20px] z-[128] flex items-center gap-[8px] rounded-full border border-[#c6eff2] bg-white px-[15px] py-[9px] text-[13px] font-bold text-[#111111] shadow-[0_8px_28px_rgba(0,0,0,0.16)] transition-all hover:-translate-y-[1px] hover:border-[#00cbd5] hover:shadow-[0_10px_30px_rgba(0,203,213,0.24)]"
       >
         <span className="flex h-[26px] w-[26px] items-center justify-center rounded-full bg-gradient-to-br from-[#00cbd5] to-[#009ea8] text-white">
           <Sparkles className="h-[14px] w-[14px]" />
         </span>
-        <span>Weverse AI</span>
+        <span>IllitOne AI</span>
         {!user && <Lock className="h-[12px] w-[12px] text-[#7a7f87]" />}
       </button>
     );
@@ -569,7 +569,7 @@ export function WeverseAiChatWidget({
   return (
     <section
       role="dialog"
-      aria-label="Weverse AI RAG Chatbot"
+      aria-label="IllitOne AI RAG Chatbot"
       className="fixed bottom-[16px] left-[16px] z-[136] flex h-[600px] max-h-[calc(100vh-32px)] w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.22)]"
     >
       {/* Header */}
@@ -591,7 +591,7 @@ export function WeverseAiChatWidget({
           )}
           <div className="min-w-0">
             <h2 className="m-0 truncate text-[14px] font-bold leading-[18px] text-[#111111]">
-              {view === "history" ? "Lịch sử hội thoại" : "Weverse AI"}
+              {view === "history" ? "Lịch sử hội thoại" : "IllitOne AI"}
             </h2>
             <p className="m-0 truncate text-[11px] text-[#666d76]">
               {view === "history"
@@ -664,12 +664,12 @@ export function WeverseAiChatWidget({
             <Lock className="h-[24px] w-[24px]" />
           </div>
           <h3 className="m-0 text-[16px] font-bold text-[#111111]">
-            Đăng nhập để dùng Weverse AI
+            Đăng nhập để dùng IllitOne AI
           </h3>
           <p className="mb-0 mt-[8px] text-[13px] leading-[1.55] text-[#5e646d]">
             Tính năng hỏi đáp AI RAG chỉ dành cho thành viên đã đăng nhập. Đăng
             nhập để tra cứu nhanh nghệ sĩ, fandom, sự kiện, livestream, bài
-            viết chính thức và Weverse Shop / ví Jelly kèm lưu lịch sử chat.
+            viết chính thức và IllitOne Shop / ví Jelly kèm lưu lịch sử chat.
           </p>
           <button
             type="button"
@@ -755,7 +755,7 @@ export function WeverseAiChatWidget({
                     Mình tra cứu trực tiếp từ cơ sở dữ liệu nền tảng:{" "}
                     <strong>
                       nghệ sĩ, fandom, sự kiện, livestream, bài đăng chính thức,
-                      Weverse Shop, đơn hàng và ví Jelly
+                      IllitOne Shop, đơn hàng và ví Jelly
                     </strong>
                     .
                   </p>
