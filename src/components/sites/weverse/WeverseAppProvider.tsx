@@ -27,6 +27,12 @@ import {
   type NotificationDto,
 } from "@/lib/api";
 import {
+  shopCartApi,
+  walletApi,
+  type CartDto,
+  type CartItemDto,
+} from "@/lib/shopApi";
+import {
   FEATURED_ARTISTS,
   type DmArtistChip,
   type FeaturedArtist,
@@ -79,6 +85,14 @@ export interface CartItem {
   priceUsd: number;
   image: string;
   quantity: number;
+  skuId?: number;
+  cartItemId?: number;
+  productSlug?: string;
+  skuLabel?: string;
+  stock?: number;
+  maxPerOrder?: number;
+  available?: boolean;
+  unavailableReason?: string | null;
 }
 
 interface WeverseAppContextValue {
@@ -140,6 +154,19 @@ interface WeverseAppContextValue {
   closeDmChat: () => void;
 
   cart: CartItem[];
+  serverCart: CartDto | null;
+  cartLoading: boolean;
+  walletBalance: number;
+  jellyRateCents: number;
+  refreshWallet: () => Promise<void>;
+  refreshCart: () => Promise<void>;
+  addSkuToCart: (
+    skuId: number,
+    quantity?: number,
+    guestFallback?: Omit<CartItem, "quantity">
+  ) => Promise<boolean>;
+  setCartItemQuantity: (item: CartItem, nextQty: number) => Promise<void>;
+  removeCartItem: (item: CartItem) => Promise<void>;
   addToCart: (item: Omit<CartItem, "quantity">) => void;
   updateCartQty: (id: string, delta: number) => void;
   clearCart: () => void;
@@ -304,6 +331,70 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
 
+  const [serverCart, setServerCart] = useState<CartDto | null>(null);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [jellyRateCents, setJellyRateCents] = useState(25);
+
+  const refreshWallet = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      setWalletBalance(0);
+      return;
+    }
+    try {
+      const w = await walletApi.getMyWallet();
+      setWalletBalance(w.balance ?? 0);
+      if (w.jellyRateCents > 0) {
+        setJellyRateCents(w.jellyRateCents);
+      }
+      updateClientStore((prev) =>
+        prev.user
+          ? { ...prev, user: { ...prev.user, jellyBalance: w.balance ?? 0 } }
+          : prev
+      );
+    } catch {
+      // Keep existing wallet state if request fails
+    }
+  }, []);
+
+  const refreshCart = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) {
+      setServerCart(null);
+      return;
+    }
+    setCartLoading(true);
+    try {
+      const dto = await shopCartApi.getMyCart();
+      setServerCart(dto);
+    } catch {
+      // Keep existing cart state if request fails
+    } finally {
+      setCartLoading(false);
+    }
+  }, []);
+
+  const syncCartAndWalletOnAuth = useCallback(async () => {
+    const tokens = getStoredTokens();
+    if (!tokens?.accessToken) return;
+    const guestItems = readClientStore().cart
+      .filter((c) => typeof c.skuId === "number" && c.skuId > 0 && c.quantity > 0)
+      .map((c) => ({ skuId: c.skuId as number, quantity: c.quantity }));
+    try {
+      if (guestItems.length > 0) {
+        const merged = await shopCartApi.mergeGuestCart(guestItems);
+        setServerCart(merged);
+        updateClientStore((prev) => ({ ...prev, cart: [] }));
+      } else {
+        await refreshCart();
+      }
+    } catch {
+      await refreshCart();
+    }
+    await refreshWallet();
+  }, [refreshCart, refreshWallet]);
+
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
     window.setTimeout(() => {
@@ -438,10 +529,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
                 freshProfile.memberProfile?.membershipTier ??
                 prev.user?.membershipTier ??
                 "STANDARD",
-              jellyBalance:
-                freshProfile.memberProfile?.totalLoyaltyPoints ??
-                prev.user?.jellyBalance ??
-                350,
+              jellyBalance: prev.user?.jellyBalance ?? 0,
             },
           }));
         } catch {
@@ -507,10 +595,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
                   Boolean(profile.artistProfile?.verified),
                 membershipTier:
                   profile.memberProfile?.membershipTier ?? "STANDARD",
-                jellyBalance:
-                  profile.memberProfile?.totalLoyaltyPoints ??
-                  prev.user?.jellyBalance ??
-                  350,
+                jellyBalance: prev.user?.jellyBalance ?? 0,
               },
             }));
           }
@@ -526,12 +611,15 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       if (active) {
         setAuthHydrated(true);
         await refreshCommunitiesFromBackend();
+        if (getStoredTokens()?.accessToken) {
+          await syncCartAndWalletOnAuth();
+        }
       }
     })();
     return () => {
       active = false;
     };
-  }, [refreshCommunitiesFromBackend]);
+  }, [refreshCommunitiesFromBackend, syncCartAndWalletOnAuth]);
 
   useEffect(() => {
     if (!authHydrated || !user?.id) {
@@ -896,27 +984,33 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       updateClientStore((prev) => ({ ...prev, user: nextUser }));
       setShowLoginModal(false);
       showToast(`Signed in as ${nextUser.nickname}`);
-      await refreshCommunitiesFromBackend();
+      await Promise.all([
+        refreshCommunitiesFromBackend(),
+        syncCartAndWalletOnAuth(),
+      ]);
       if (pendingLoginAction) {
         const fn = pendingLoginAction;
         setPendingLoginAction(null);
         fn();
       }
     },
-    [pendingLoginAction, refreshCommunitiesFromBackend, showToast]
+    [
+      pendingLoginAction,
+      refreshCommunitiesFromBackend,
+      showToast,
+      syncCartAndWalletOnAuth,
+    ]
   );
 
   const loginWithCredentials = useCallback(
     async (input: { email: string; password: string }) => {
       const authRes = await authApi.login(input);
-      let loyaltyPoints = 350;
       let membershipTier = "STANDARD";
       let displayName = authRes.user.name;
       let avatar = authRes.user.avatar ?? null;
 
       try {
         const profile = await authApi.getMyProfile();
-        loyaltyPoints = profile.memberProfile?.totalLoyaltyPoints ?? 350;
         membershipTier = profile.memberProfile?.membershipTier ?? "STANDARD";
         displayName =
           profile.artistProfile?.stageName || profile.name || displayName;
@@ -933,7 +1027,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         role: authRes.user.role,
         verified: authRes.user.verified,
         membershipTier,
-        jellyBalance: loyaltyPoints,
+        jellyBalance: 0,
       });
     },
     [finishAuthSuccess]
@@ -950,7 +1044,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         role: authRes.user.role,
         verified: authRes.user.verified,
         membershipTier: "STANDARD",
-        jellyBalance: 350,
+        jellyBalance: 0,
       });
     },
     [finishAuthSuccess]
@@ -984,6 +1078,8 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     setDmTotalUnreadCount(0);
     setCommunityNicknamesBySlug({});
     setDmMode("closed");
+    setServerCart(null);
+    setWalletBalance(0);
     showToast("Signed out");
   }, [showToast]);
 
@@ -1296,36 +1392,156 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     void refreshDmData();
   }, [refreshDmData]);
 
+  const mappedCart: CartItem[] = useMemo(() => {
+    if (user && getStoredTokens()?.accessToken && serverCart) {
+      return serverCart.items.map((ci: CartItemDto) => {
+        const attrVals = Object.values(ci.attributeCombination || {});
+        return {
+          id: `sku-${ci.skuId}`,
+          cartItemId: ci.id,
+          skuId: ci.skuId,
+          productSlug: ci.productSlug,
+          skuLabel: attrVals.length > 0 ? attrVals.join(" / ") : ci.skuCode,
+          name: ci.productName,
+          artistName: ci.fandomName || "Weverse Shop",
+          priceUsd: Number((ci.unitPrice / 100).toFixed(2)),
+          image: ci.thumbnailUrl || "/sites/weverse/hero/slide-15.webp",
+          quantity: ci.quantity,
+          stock: ci.stock,
+          maxPerOrder: ci.maxPerOrder ?? undefined,
+          available: ci.available,
+          unavailableReason: ci.unavailableReason,
+        };
+      });
+    }
+    return cart;
+  }, [user, serverCart, cart]);
+
+  const addSkuToCart = useCallback(
+    async (
+      skuId: number,
+      quantity = 1,
+      guestFallback?: Omit<CartItem, "quantity">
+    ): Promise<boolean> => {
+      if (user && getStoredTokens()?.accessToken) {
+        try {
+          const updated = await shopCartApi.addItem({ skuId, quantity });
+          setServerCart(updated);
+          showToast(
+            `Added "${guestFallback?.name || "item"}" to your bag`
+          );
+          return true;
+        } catch (err) {
+          const msg =
+            err instanceof Error ? err.message : "Could not add item to bag";
+          showToast(msg);
+          return false;
+        }
+      }
+      if (!guestFallback) return false;
+      updateClientStore((prev) => {
+        const key = guestFallback.id || `sku-${skuId}`;
+        const existing = prev.cart.find((c) => c.id === key);
+        const nextCart = existing
+          ? prev.cart.map((c) =>
+              c.id === key ? { ...c, quantity: c.quantity + quantity } : c
+            )
+          : [...prev.cart, { ...guestFallback, id: key, skuId, quantity }];
+        return { ...prev, cart: nextCart };
+      });
+      showToast(`Added "${guestFallback.name}" to your bag`);
+      return true;
+    },
+    [user, showToast]
+  );
+
+  const setCartItemQuantity = useCallback(
+    async (item: CartItem, nextQty: number) => {
+      if (user && getStoredTokens()?.accessToken && item.cartItemId) {
+        try {
+          const updated =
+            nextQty <= 0
+              ? await shopCartApi.removeItem(item.cartItemId)
+              : await shopCartApi.updateItem(item.cartItemId, nextQty);
+          setServerCart(updated);
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : "Failed to update bag"
+          );
+        }
+        return;
+      }
+      updateClientStore((prev) => ({
+        ...prev,
+        cart:
+          nextQty <= 0
+            ? prev.cart.filter((c) => c.id !== item.id)
+            : prev.cart.map((c) =>
+                c.id === item.id ? { ...c, quantity: nextQty } : c
+              ),
+      }));
+    },
+    [user, showToast]
+  );
+
+  const removeCartItem = useCallback(
+    async (item: CartItem) => {
+      await setCartItemQuantity(item, 0);
+    },
+    [setCartItemQuantity]
+  );
+
   const addToCart = useCallback(
     (item: Omit<CartItem, "quantity">) => {
+      if (typeof item.skuId === "number" && item.skuId > 0) {
+        void addSkuToCart(item.skuId, 1, item);
+        return;
+      }
       updateClientStore((prev) => {
         const existing = prev.cart.find((c) => c.id === item.id);
         const nextCart = existing
           ? prev.cart.map((c) =>
-            c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
-          )
+              c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
+            )
           : [...prev.cart, { ...item, quantity: 1 }];
         return { ...prev, cart: nextCart };
       });
       showToast(`Added "${item.name}" to your bag`);
     },
-    [showToast]
+    [addSkuToCart, showToast]
   );
 
-  const updateCartQty = useCallback((id: string, delta: number) => {
-    updateClientStore((prev) => ({
-      ...prev,
-      cart: prev.cart
-        .map((item) =>
-          item.id === id ? { ...item, quantity: item.quantity + delta } : item
-        )
-        .filter((item) => item.quantity > 0),
-    }));
-  }, []);
+  const updateCartQty = useCallback(
+    (id: string, delta: number) => {
+      const target = mappedCart.find((c) => c.id === id);
+      if (target) {
+        void setCartItemQuantity(target, target.quantity + delta);
+        return;
+      }
+      updateClientStore((prev) => ({
+        ...prev,
+        cart: prev.cart
+          .map((item) =>
+            item.id === id ? { ...item, quantity: item.quantity + delta } : item
+          )
+          .filter((item) => item.quantity > 0),
+      }));
+    },
+    [mappedCart, setCartItemQuantity]
+  );
 
   const clearCart = useCallback(() => {
+    if (user && getStoredTokens()?.accessToken) {
+      void shopCartApi
+        .clearCart()
+        .then((res) => setServerCart(res))
+        .catch(() => {
+          // Ignore error
+        });
+      return;
+    }
     updateClientStore((prev) => ({ ...prev, cart: [] }));
-  }, []);
+  }, [user]);
 
   return (
     <WeverseAppContext.Provider
@@ -1369,7 +1585,16 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         openDmRoom,
         openDirectChat,
         closeDmChat,
-        cart,
+        cart: mappedCart,
+        serverCart,
+        cartLoading,
+        walletBalance,
+        jellyRateCents,
+        refreshWallet,
+        refreshCart,
+        addSkuToCart,
+        setCartItemQuantity,
+        removeCartItem,
         addToCart,
         updateCartQty,
         clearCart,

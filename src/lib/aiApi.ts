@@ -15,6 +15,8 @@ export type AiSourceType =
   | "EVENT"
   | "LIVESTREAM"
   | "POST"
+  | "PRODUCT"
+  | "VOUCHER"
   | "KNOWLEDGE_DOC";
 
 export interface AiCitation {

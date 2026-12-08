@@ -25,6 +25,7 @@ import {
   type ReactorDto,
   type UserProfileDto,
 } from "@/lib/api";
+import { formatUsdCents, shopOrderApi, type OrderDto } from "@/lib/shopApi";
 import { downloadVodRecording } from "@/lib/liveVodVault";
 import { NotificationBellButton } from "./NotificationBellButton";
 import {
@@ -52,6 +53,7 @@ type ProfileMainTab =
   | "fan-letters"
   | "communities"
   | "event-tickets"
+  | "orders"
   | "artist-studio";
 
 const STICKER_EMOJI_MAP: Record<string, string> = {
@@ -112,6 +114,9 @@ export function ProfilePageClient() {
   const [myEventTickets, setMyEventTickets] = useState<EventApplicationDto[]>(
     []
   );
+  const [myOrders, setMyOrders] = useState<OrderDto[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState("");
 
   // Artist Studio & Inbox data
   const [artistInbox, setArtistInbox] = useState<FanLetterDto[]>([]);
@@ -323,6 +328,41 @@ export function ProfilePageClient() {
       setLoadingLiveDashboard(false);
     }
   }, [isArtistRole, user?.id, liveFilter, liveKeyword]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "orders") {
+        setActiveTab("orders");
+      }
+    }
+  }, []);
+
+  const loadMyOrders = useCallback(async () => {
+    if (!authHydrated || !getStoredTokens()?.accessToken) {
+      setMyOrders([]);
+      return;
+    }
+    setOrdersLoading(true);
+    try {
+      const res = await shopOrderApi.getMyOrders({
+        status: orderStatusFilter || undefined,
+        page: 0,
+        size: 20,
+      });
+      setMyOrders(res.items ?? res.content ?? []);
+    } catch {
+      // Keep existing orders state
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [authHydrated, orderStatusFilter]);
+
+  useEffect(() => {
+    if (activeTab === "orders") {
+      void loadMyOrders();
+    }
+  }, [activeTab, loadMyOrders]);
 
   useEffect(() => {
     void loadArtistLiveDashboard();
@@ -1242,6 +1282,17 @@ export function ProfilePageClient() {
             >
               <span>My Sent Fan Letters</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("orders")}
+              className={`flex h-[42px] w-full items-center gap-[10px] rounded-[10px] px-[12px] text-left text-[13px] font-extrabold ${
+                activeTab === "orders"
+                  ? "bg-[#dffafb] text-[#008b94]"
+                  : "bg-transparent text-[#484848] hover:bg-black/[0.04]"
+              }`}
+            >
+              <span>My Shop Orders</span>
+            </button>
             {isArtistRole && (
               <button
                 type="button"
@@ -1573,6 +1624,17 @@ export function ProfilePageClient() {
                     }`}
                   >
                     My Event Tickets ({myEventTickets.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("orders")}
+                    className={`rounded-full px-[16px] py-[8px] text-[12px] font-bold transition-colors ${
+                      activeTab === "orders"
+                        ? "bg-black text-white"
+                        : "bg-[#f2f4f8] text-[#484848] hover:bg-[#e4e7ee]"
+                    }`}
+                  >
+                    Shop Orders ({myOrders.length})
                   </button>
                   {isArtistRole && (
                     <button
@@ -1938,6 +2000,109 @@ export function ProfilePageClient() {
                                 <strong className="font-mono text-[15px] font-extrabold tracking-wider text-white">
                                   {ticket.ticketCode}
                                 </strong>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === "orders" && (
+                    <div className="space-y-[14px]">
+                      <div className="flex flex-wrap items-center justify-between gap-[10px] rounded-[14px] bg-white px-[18px] py-[14px] shadow-sm">
+                        <h2 className="m-0 text-[16px] font-extrabold text-black">
+                          My Weverse Shop Orders
+                        </h2>
+                        <select
+                          aria-label="Filter orders by status"
+                          value={orderStatusFilter}
+                          onChange={(e) => setOrderStatusFilter(e.target.value)}
+                          className="h-[34px] rounded-full border border-[#dce0e8] bg-white px-[12px] text-[12px] font-bold text-[#333333]"
+                        >
+                          <option value="">All Statuses</option>
+                          <option value="PENDING_PAYMENT">Pending Payment</option>
+                          <option value="PAID">Paid</option>
+                          <option value="CONFIRMED">Confirmed</option>
+                          <option value="PACKING">Packing</option>
+                          <option value="SHIPPING">Shipping</option>
+                          <option value="DELIVERED">Delivered</option>
+                          <option value="COMPLETED">Completed</option>
+                          <option value="CANCELLED">Cancelled</option>
+                          <option value="REFUNDED">Refunded</option>
+                        </select>
+                      </div>
+
+                      {ordersLoading ? (
+                        <div className="rounded-[14px] bg-white p-[24px] text-center text-[13px] text-[#8e8e8e] shadow-sm">
+                          Loading orders...
+                        </div>
+                      ) : myOrders.length === 0 ? (
+                        <div className="rounded-[14px] bg-white p-[32px] text-center shadow-sm">
+                          <p className="m-0 text-[14px] font-bold text-[#555555]">
+                            You haven&apos;t placed any orders yet.
+                          </p>
+                          <Link
+                            href="/shop"
+                            className="mt-[12px] inline-flex h-[36px] items-center rounded-full bg-[#00cbd5] px-[18px] text-[12px] font-extrabold text-white no-underline"
+                          >
+                            Browse Weverse Shop
+                          </Link>
+                        </div>
+                      ) : (
+                        <div className="space-y-[12px]">
+                          {myOrders.map((ord) => (
+                            <div
+                              key={ord.id}
+                              className="rounded-[16px] border border-[#ebedf2] bg-white p-[16px] shadow-sm"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-[8px]">
+                                <div>
+                                  <strong className="text-[14px] font-extrabold text-black">
+                                    {ord.orderCode}
+                                  </strong>
+                                  <span className="ml-[8px] text-[12px] text-[#777777]">
+                                    {formatDateTime(ord.createdAt)}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-[6px]">
+                                  <span className="rounded-full bg-[#dffafb] px-[10px] py-[3px] text-[11px] font-extrabold text-[#008289]">
+                                    {ord.status}
+                                  </span>
+                                  <strong className="text-[14px] font-extrabold text-black">
+                                    {formatUsdCents(ord.totalAmount)}
+                                  </strong>
+                                </div>
+                              </div>
+
+                              <div className="mt-[10px] space-y-[6px] border-t border-[#f2f4f8] pt-[10px]">
+                                {ord.items.slice(0, 3).map((it) => (
+                                  <div
+                                    key={it.id}
+                                    className="flex items-center justify-between text-[12px] text-[#555555]"
+                                  >
+                                    <span className="truncate">
+                                      {it.productName} × {it.quantity}
+                                    </span>
+                                    <span className="font-bold text-black">
+                                      {formatUsdCents(it.subtotal)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="mt-[12px] flex items-center justify-between">
+                                <span className="text-[11px] text-[#777777]">
+                                  {ord.trackingNumber
+                                    ? `Tracking: ${ord.trackingNumber}`
+                                    : `${ord.paymentMethod} · ${ord.paymentStatus}`}
+                                </span>
+                                <Link
+                                  href={`/shop/orders/${ord.id}`}
+                                  className="inline-flex h-[32px] items-center rounded-full bg-black px-[14px] text-[12px] font-bold text-white no-underline hover:bg-[#00cbd5]"
+                                >
+                                  View Detail →
+                                </Link>
                               </div>
                             </div>
                           ))}

@@ -33,7 +33,6 @@ import {
   type AiChatSessionSummary,
   type AiCitation,
   type AiRagStats,
-  type AiSourceType,
 } from "@/lib/aiApi";
 import { getStoredTokens } from "@/lib/api";
 
@@ -50,23 +49,11 @@ interface WeverseAiChatWidgetProps {
 
 const MAX_INPUT_CHARS = 1500;
 
-const SOURCE_FILTERS: Array<{
-  key: "ALL" | AiSourceType;
-  label: string;
-}> = [
-  { key: "ALL", label: "Tất cả" },
-  { key: "ARTIST", label: "Nghệ sĩ" },
-  { key: "FANDOM", label: "Fandom" },
-  { key: "EVENT", label: "Sự kiện" },
-  { key: "LIVESTREAM", label: "Live" },
-  { key: "POST", label: "Bài viết" },
-];
-
 const SUGGESTED_PROMPTS = [
+  "Gợi ý sản phẩm bán chạy trên Weverse Shop",
+  "Hiện có mã giảm giá nào trên Weverse Shop?",
+  "Kiểm tra đơn hàng và số dư ví Jelly của tôi",
   "Cộng đồng nào có đông thành viên nhất?",
-  "Top nghệ sĩ nhiều follower nhất hiện tại?",
-  "Tôi đã tham gia những fandom nào?",
-  "Sắp tới có sự kiện hoặc livestream nào không?",
 ];
 
 const SOURCE_BADGE_STYLES: Record<string, string> = {
@@ -76,6 +63,10 @@ const SOURCE_BADGE_STYLES: Record<string, string> = {
   EVENT: "bg-amber-50 text-amber-700 border-amber-200",
   LIVESTREAM: "bg-rose-50 text-rose-700 border-rose-200",
   POST: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  PRODUCT: "bg-teal-50 text-teal-700 border-teal-200",
+  VOUCHER: "bg-orange-50 text-orange-700 border-orange-200",
+  ORDER: "bg-violet-50 text-violet-700 border-violet-200",
+  WALLET: "bg-sky-50 text-sky-700 border-sky-200",
   KNOWLEDGE_DOC: "bg-emerald-50 text-emerald-700 border-emerald-200",
 };
 
@@ -86,6 +77,10 @@ const SOURCE_LABELS: Record<string, string> = {
   EVENT: "Event",
   LIVESTREAM: "Live",
   POST: "Post",
+  PRODUCT: "Shop",
+  VOUCHER: "Voucher",
+  ORDER: "Order",
+  WALLET: "Wallet",
   KNOWLEDGE_DOC: "Doc",
 };
 
@@ -276,9 +271,6 @@ export function WeverseAiChatWidget({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [selectedFilter, setSelectedFilter] = useState<"ALL" | AiSourceType>(
-    "ALL"
-  );
   const [isStreaming, setIsStreaming] = useState(false);
   const [statusText, setStatusText] = useState<string>("Đang suy nghĩ...");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -484,7 +476,7 @@ export function WeverseAiChatWidget({
       await streamAiChat({
         message: text,
         sessionId: activeSessionId,
-        sourceTypes: selectedFilter === "ALL" ? null : [selectedFilter],
+        sourceTypes: null,
         signal: controller.signal,
         onSession: ({ sessionId, userMessage }) => {
           resolvedSessionId = sessionId;
@@ -676,8 +668,8 @@ export function WeverseAiChatWidget({
           </h3>
           <p className="mb-0 mt-[8px] text-[13px] leading-[1.55] text-[#5e646d]">
             Tính năng hỏi đáp AI RAG chỉ dành cho thành viên đã đăng nhập. Đăng
-            nhập để tra cứu nhanh nghệ sĩ, fandom, sự kiện, livestream và bài
-            viết chính thức kèm lưu lịch sử chat.
+            nhập để tra cứu nhanh nghệ sĩ, fandom, sự kiện, livestream, bài
+            viết chính thức và Weverse Shop / ví Jelly kèm lưu lịch sử chat.
           </p>
           <button
             type="button"
@@ -748,27 +740,6 @@ export function WeverseAiChatWidget({
         </div>
       ) : (
         <>
-          {/* Source type filter bar */}
-          <div className="flex items-center gap-[5px] overflow-x-auto border-b border-black/[0.05] bg-[#fafbfc] px-[12px] py-[7px]">
-            {SOURCE_FILTERS.map((f) => {
-              const active = selectedFilter === f.key;
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setSelectedFilter(f.key)}
-                  className={`shrink-0 rounded-full px-[10px] py-[4px] text-[11px] font-semibold transition-colors ${
-                    active
-                      ? "bg-[#111111] text-white"
-                      : "border border-black/[0.08] bg-white text-[#525860] hover:border-[#00cbd5] hover:text-[#008d94]"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Messages */}
           <div
             ref={scrollRef}
@@ -783,8 +754,8 @@ export function WeverseAiChatWidget({
                   <p className="mb-0 mt-[4px] text-[12px] leading-[1.5] text-[#4b525a]">
                     Mình tra cứu trực tiếp từ cơ sở dữ liệu nền tảng:{" "}
                     <strong>
-                      nghệ sĩ, công ty, fandom, sự kiện/notice, livestream công
-                      khai và bài đăng chính thức
+                      nghệ sĩ, fandom, sự kiện, livestream, bài đăng chính thức,
+                      Weverse Shop, đơn hàng và ví Jelly
                     </strong>
                     .
                   </p>

@@ -1,9 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
-import { LOCAL_SHOP_ITEMS } from "./community-data";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  formatUsdCents,
+  shopCatalogApi,
+  type CategoryDto,
+  type ProductSummaryDto,
+  type VoucherDto,
+} from "@/lib/shopApi";
 import {
   CloseIcon,
   DmMessageIcon,
@@ -11,74 +17,197 @@ import {
   ShoppingBagIcon,
   WeverseMarkSquareIcon,
 } from "./icons";
-import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
 import { NotificationBellButton } from "./NotificationBellButton";
+import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
 import { useWeverseApp } from "./WeverseAppProvider";
 import { WeverseFooter } from "./WeverseFooter";
 import { WeverseGlobalMenuDrawer } from "./WeverseGlobalMenuDrawer";
 
-const FILTER_OPTIONS = [
-  { key: "all", label: "All" },
-  { key: "black-friday", label: "BLACK FRIDAY" },
+const ARTIST_FILTERS = [
+  { key: "all", label: "All Artists" },
   { key: "illit", label: "ILLIT" },
   { key: "seventeen", label: "SEVENTEEN" },
-  { key: "boynextdoor", label: "BOYNEXTDOOR" },
-  { key: "tws", label: "TWS" },
   { key: "bts", label: "BTS" },
-  { key: "p1harmony", label: "P1Harmony" },
-  { key: "marklee", label: "Mark Lee" },
+  { key: "enhypen", label: "ENHYPEN" },
+  { key: "boynextdoor", label: "BOYNEXTDOOR" },
+  { key: "akmu", label: "AKMU" },
+  { key: "katseye", label: "KATSEYE" },
+  { key: "le-sserafim", label: "LE SSERAFIM" },
 ];
 
+const FREE_SHIPPING_CENTS = 8000;
+
 export function ShopPageClient() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialArtist = searchParams.get("artist");
   const initialPromo = searchParams.get("promo");
 
   const {
+    user,
     cart,
-    addToCart,
-    updateCartQty,
+    addSkuToCart,
+    setCartItemQuantity,
+    removeCartItem,
     clearCart,
+    openLoginModal,
     openDmHome,
     openCookieModal,
     showToast,
   } = useWeverseApp();
 
-  const [selectedFilter, setSelectedFilter] = useState<string>(
-    initialPromo === "black-friday"
-      ? "black-friday"
-      : initialArtist?.toLowerCase() ?? "all"
+  const [selectedArtist, setSelectedArtist] = useState<string>(
+    initialArtist?.toLowerCase() ?? "all"
   );
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
+    null
+  );
+  const [saleType, setSaleType] = useState<string>(
+    initialPromo === "black-friday" ? "LIMITED" : ""
+  );
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sort, setSort] = useState<string>("newest");
+  const [page, setPage] = useState(0);
+
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
+  const [products, setProducts] = useState<ProductSummaryDto[]>([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [vouchers, setVouchers] = useState<VoucherDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [addingId, setAddingId] = useState<number | null>(null);
+
   const [bagOpen, setBagOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
-  const filteredItems = useMemo(() => {
-    if (selectedFilter === "all") return LOCAL_SHOP_ITEMS;
-    if (selectedFilter === "black-friday") {
-      return LOCAL_SHOP_ITEMS.filter(
-        (item) =>
-          item.badges.includes("BLACK FRIDAY") ||
-          item.badges.includes("PRE-ORDER") ||
-          item.badges.includes("EXCLUSIVE")
-      );
-    }
-    return LOCAL_SHOP_ITEMS.filter(
-      (item) => item.artistSlug.toLowerCase() === selectedFilter.toLowerCase()
-    );
-  }, [selectedFilter]);
+  // Debounce search query
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+      setPage(0);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
-  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = cart.reduce(
-    (sum, item) => sum + item.priceUsd * item.quantity,
-    0
+  // Load categories & public vouchers once
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [cats, vchs] = await Promise.all([
+          shopCatalogApi.listCategories(),
+          shopCatalogApi.listPublicVouchers(),
+        ]);
+        if (!active) return;
+        setCategories(cats ?? []);
+        setVouchers(vchs ?? []);
+      } catch {
+        // Non-blocking fallback
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await shopCatalogApi.listProducts({
+        fandomSlug: selectedArtist !== "all" ? selectedArtist : undefined,
+        categoryId: selectedCategoryId ?? undefined,
+        saleType: saleType || undefined,
+        q: debouncedQuery || undefined,
+        inStock: inStockOnly ? true : undefined,
+        sort,
+        page,
+        size: 20,
+      });
+      setProducts(res.items ?? res.content ?? []);
+      setTotalElements(res.totalElements ?? 0);
+      setTotalPages(res.totalPages ?? 0);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to load Weverse Shop catalog"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    selectedArtist,
+    selectedCategoryId,
+    saleType,
+    debouncedQuery,
+    inStockOnly,
+    sort,
+    page,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    void loadProducts();
+  }, [loadProducts]);
+
+  const cartCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
+  const subtotalCents = useMemo(
+    () =>
+      cart.reduce(
+        (sum, item) => sum + Math.round(item.priceUsd * 100) * item.quantity,
+        0
+      ),
+    [cart]
   );
 
-  const handleCheckout = () => {
+  const remainingForFreeShipping = Math.max(
+    0,
+    FREE_SHIPPING_CENTS - subtotalCents
+  );
+
+  const handleQuickAdd = async (item: ProductSummaryDto) => {
+    if (!item.defaultSkuId) {
+      router.push(`/shop/${item.slug}`);
+      return;
+    }
+    setAddingId(item.id);
+    try {
+      await addSkuToCart(item.defaultSkuId, 1, {
+        id: `sku-${item.defaultSkuId}`,
+        skuId: item.defaultSkuId,
+        productSlug: item.slug,
+        name: item.name,
+        artistName: item.fandomName || "Weverse Shop",
+        priceUsd: Number((item.basePrice / 100).toFixed(2)),
+        image: item.thumbnailUrl || "/sites/weverse/hero/slide-15.webp",
+      });
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  const handleProceedCheckout = () => {
     if (cart.length === 0) return;
-    clearCart();
+    if (!user) {
+      setBagOpen(false);
+      openLoginModal(() => {
+        router.push("/shop/checkout");
+      });
+      return;
+    }
     setBagOpen(false);
-    showToast("Demo order placed! Thank you for shopping on Weverse Shop.");
+    router.push("/shop/checkout");
+  };
+
+  const handleCopyVoucher = (code: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(code);
+    }
+    showToast(`Copied voucher code: ${code}`);
   };
 
   return (
@@ -107,6 +236,14 @@ export function ShopPageClient() {
         </div>
 
         <div className="flex items-center gap-[6px]">
+          {user && (
+            <Link
+              href="/profile?tab=orders"
+              className="hidden h-[36px] items-center rounded-full border border-black/10 bg-white px-[12px] text-[12px] font-bold text-black no-underline hover:bg-[#f7f8fa] sm:inline-flex"
+            >
+              My Orders
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setBagOpen(true)}
@@ -121,9 +258,7 @@ export function ShopPageClient() {
               </span>
             )}
           </button>
-
           <NotificationBellButton variant="light" />
-
           <button
             type="button"
             onClick={openDmHome}
@@ -146,53 +281,66 @@ export function ShopPageClient() {
       />
 
       <div className="pt-[56px] max-[673px]:pt-[48px]">
-        <main className="mx-auto max-w-[1100px] px-[20px] pb-[64px] pt-[24px] max-[673px]:px-[16px]">
-          {/* Black Friday / Official Shop Promo Hero */}
-          <section className="relative overflow-hidden rounded-[20px] bg-[#021329] p-[28px] text-white max-[673px]:p-[20px]">
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-[20px]">
-              <div className="max-w-[540px]">
-                <span className="inline-flex rounded-full bg-[#00cbd5] px-[10px] py-[4px] text-[11px] font-extrabold text-[#021329]">
-                  2026 BLACK FRIDAY · UP TO 90% OFF
-                </span>
-                <h1 className="mb-0 mt-[12px] text-[30px] font-extrabold leading-[36px] tracking-[-0.02em] max-[673px]:text-[22px] max-[673px]:leading-[28px]">
-                  Official Artist Merch &amp; 2027 Season&apos;s Greetings
-                </h1>
-                <p className="mb-0 mt-[8px] text-[14px] leading-[21px] text-white/80">
-                  Browse exclusive pre-orders, tour hoodies, and winter fairy
-                  merch right inside the local Weverse Shop.
-                </p>
-              </div>
-              <div className="flex items-center gap-[10px]">
-                <Link
-                  href="/notice/black-friday-2026"
-                  className="inline-flex h-[40px] items-center rounded-full border border-white/25 bg-white/10 px-[18px] text-[13px] font-bold text-white no-underline hover:bg-white/20"
-                >
-                  Campaign Details
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setBagOpen(true)}
-                  className="inline-flex h-[40px] items-center rounded-full bg-[#00cbd5] px-[18px] text-[13px] font-bold text-white hover:bg-[#00b8c1]"
-                >
-                  View Bag ({cartCount})
-                </button>
-              </div>
+        <main className="mx-auto max-w-[1180px] px-[20px] pb-[64px] pt-[24px] max-[673px]:px-[16px]">
+          {/* Hero Shop Strip */}
+          <section className="relative overflow-hidden rounded-[20px] bg-gradient-to-r from-[#021329] via-[#0d2747] to-[#009ba3] p-[28px] text-white">
+            <div className="max-w-[660px]">
+              <span className="inline-block rounded-full bg-[#00cbd5] px-[10px] py-[3px] text-[11px] font-extrabold tracking-wide text-black">
+                OFFICIAL MERCHANDISE
+              </span>
+              <h1 className="m-0 mt-[10px] text-[28px] font-extrabold leading-[34px] max-[673px]:text-[22px]">
+                Weverse Shop Global Store
+              </h1>
+              <p className="mb-0 mt-[6px] text-[14px] text-white/85">
+                Official artist albums, light sticks, limited tour apparel, and
+                Season&apos;s Greetings. Free shipping on orders over $80.00.
+              </p>
             </div>
           </section>
 
-          {/* Artist Filter Strip */}
-          <div className="wev-no-scrollbar mt-[22px] flex items-center gap-[8px] overflow-x-auto pb-[6px]">
-            {FILTER_OPTIONS.map((opt) => {
-              const active = selectedFilter === opt.key;
+          {/* Active Vouchers Strip */}
+          {vouchers.length > 0 && (
+            <section className="mt-[16px] flex flex-wrap items-center gap-[8px] rounded-[14px] border border-[#00cbd5]/30 bg-[#dffafb]/30 px-[16px] py-[10px]">
+              <span className="text-[12px] font-extrabold uppercase tracking-wide text-[#008d94]">
+                Active Vouchers:
+              </span>
+              {vouchers.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => handleCopyVoucher(v.code)}
+                  title={v.description || "Click to copy voucher code"}
+                  className="inline-flex items-center gap-[6px] rounded-full border border-[#00cbd5]/50 bg-white px-[12px] py-[4px] text-[12px] font-bold text-[#007e85] hover:bg-[#dffafb]"
+                >
+                  <span>{v.code}</span>
+                  <span className="text-[#555555]">
+                    (
+                    {v.discountType === "PERCENT"
+                      ? `${v.discountValue}% OFF`
+                      : `${formatUsdCents(v.discountValue)} OFF`}
+                    )
+                  </span>
+                </button>
+              ))}
+            </section>
+          )}
+
+          {/* Artist Filter Pills */}
+          <div className="mt-[20px] flex flex-wrap gap-[8px]">
+            {ARTIST_FILTERS.map((opt) => {
+              const active = selectedArtist === opt.key;
               return (
                 <button
                   key={opt.key}
                   type="button"
-                  onClick={() => setSelectedFilter(opt.key)}
-                  className={`h-[36px] shrink-0 rounded-full px-[16px] text-[13px] font-bold transition-colors ${
+                  onClick={() => {
+                    setSelectedArtist(opt.key);
+                    setPage(0);
+                  }}
+                  className={`h-[34px] rounded-full px-[15px] text-[13px] font-bold transition-colors ${
                     active
                       ? "bg-black text-white"
-                      : "bg-[#f7f8fa] text-[#484848] hover:bg-[#ebedf2]"
+                      : "bg-[#f3f5f8] text-[#555555] hover:bg-[#e5e8ee]"
                   }`}
                 >
                   {opt.label}
@@ -201,98 +349,285 @@ export function ShopPageClient() {
             })}
           </div>
 
-          {/* Product Cards Grid */}
-          <div className="mt-[20px] grid grid-cols-3 gap-[18px] max-[900px]:grid-cols-2 max-[520px]:grid-cols-1">
-            {filteredItems.map((item) => (
-              <article
-                key={item.id}
-                className="wev-community-card flex flex-col overflow-hidden"
+          {/* Category Filter Pills + Search/Sort Toolbar */}
+          <div className="mt-[12px] flex flex-wrap items-center justify-between gap-[12px] border-b border-[#ebedf2] pb-[16px]">
+            <div className="flex flex-wrap gap-[6px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategoryId(null);
+                  setPage(0);
+                }}
+                className={`h-[30px] rounded-full border px-[12px] text-[12px] font-bold ${
+                  selectedCategoryId === null
+                    ? "border-[#00cbd5] bg-[#dffafb] text-[#008289]"
+                    : "border-[#ebedf2] bg-white text-[#666666] hover:bg-[#f7f8fa]"
+                }`}
               >
-                <div className="aspect-square overflow-hidden bg-[#f7f8fa]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]"
-                  />
-                </div>
-                <div className="flex flex-1 flex-col p-[16px]">
-                  <div className="flex items-center justify-between gap-[8px]">
-                    <Link
-                      href={`/${item.artistSlug}`}
-                      className="text-[11px] font-extrabold uppercase tracking-wide text-[#00b8c1] no-underline hover:underline"
-                    >
-                      {item.artistName}
-                    </Link>
-                    <div className="flex flex-wrap gap-[4px]">
-                      {item.badges.slice(0, 2).map((badge) => (
-                        <span
-                          key={badge}
-                          className={`inline-flex h-[17px] items-center rounded-[3px] px-[5px] text-[9px] font-bold ${
-                            badge === "BLACK FRIDAY"
-                              ? "bg-black text-[#00cbd5]"
-                              : badge === "EXCLUSIVE"
-                                ? "bg-[#dffafb] text-[#009ba3]"
-                                : "bg-[#edf3ff] text-[#4070f4]"
+                All Categories
+              </button>
+              {categories.map((cat) => {
+                const active = selectedCategoryId === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategoryId(cat.id);
+                      setPage(0);
+                    }}
+                    className={`h-[30px] rounded-full border px-[12px] text-[12px] font-bold ${
+                      active
+                        ? "border-[#00cbd5] bg-[#dffafb] text-[#008289]"
+                        : "border-[#ebedf2] bg-white text-[#666666] hover:bg-[#f7f8fa]"
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-[8px]">
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search merch..."
+                aria-label="Search shop products"
+                className="h-[34px] w-[190px] rounded-full border border-[#dce0e8] px-[14px] text-[13px] outline-none focus:border-[#00cbd5]"
+              />
+              <select
+                aria-label="Filter by sale type"
+                value={saleType}
+                onChange={(e) => {
+                  setSaleType(e.target.value);
+                  setPage(0);
+                }}
+                className="h-[34px] rounded-full border border-[#dce0e8] bg-white px-[12px] text-[12px] font-bold text-[#333333] outline-none"
+              >
+                <option value="">All Sale Types</option>
+                <option value="STANDARD">Standard</option>
+                <option value="PRE_ORDER">Pre-order</option>
+                <option value="LIMITED">Limited</option>
+                <option value="MEMBERSHIP_ONLY">Membership Only</option>
+              </select>
+              <select
+                aria-label="Sort products"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value);
+                  setPage(0);
+                }}
+                className="h-[34px] rounded-full border border-[#dce0e8] bg-white px-[12px] text-[12px] font-bold text-[#333333] outline-none"
+              >
+                <option value="newest">Newest</option>
+                <option value="best_selling">Best Selling</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+              </select>
+              <label className="inline-flex cursor-pointer items-center gap-[6px] rounded-full border border-[#dce0e8] px-[12px] py-[6px] text-[12px] font-bold text-[#333333]">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(e) => {
+                    setInStockOnly(e.target.checked);
+                    setPage(0);
+                  }}
+                />
+                <span>In Stock Only</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Product Count */}
+          <div className="mt-[14px] flex items-center justify-between text-[13px] text-[#666666]">
+            <span>
+              {loading
+                ? "Loading catalog..."
+                : `Showing ${products.length} of ${totalElements} products`}
+            </span>
+            {totalPages > 1 && (
+              <span>
+                Page {page + 1} / {totalPages}
+              </span>
+            )}
+          </div>
+
+          {/* Product Grid */}
+          {loading ? (
+            <div className="mt-[16px] grid grid-cols-4 gap-[16px] max-[1000px]:grid-cols-2 max-[560px]:grid-cols-1">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-[340px] animate-pulse rounded-[16px] border border-[#ebedf2] bg-[#f7f8fa]"
+                />
+              ))}
+            </div>
+          ) : products.length === 0 ? (
+            <div className="mt-[28px] rounded-[16px] border border-[#ebedf2] bg-[#f7f8fa] p-[40px] text-center">
+              <p className="m-0 text-[15px] font-bold text-black">
+                No products match your current filter.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedArtist("all");
+                  setSelectedCategoryId(null);
+                  setSaleType("");
+                  setSearchInput("");
+                  setInStockOnly(false);
+                  setPage(0);
+                }}
+                className="mt-[14px] h-[36px] rounded-full bg-black px-[18px] text-[12px] font-bold text-white hover:bg-[#00cbd5]"
+              >
+                Reset Filters
+              </button>
+            </div>
+          ) : (
+            <div className="mt-[16px] grid grid-cols-4 gap-[16px] max-[1000px]:grid-cols-2 max-[560px]:grid-cols-1">
+              {products.map((item) => {
+                const imgSrc =
+                  item.thumbnailUrl || "/sites/weverse/hero/slide-15.webp";
+                const hasMultiSku = item.skuCount > 1;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between overflow-hidden rounded-[16px] border border-[#ebedf2] bg-white transition-shadow hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
+                  >
+                    <div>
+                      <Link
+                        href={`/shop/${item.slug}`}
+                        className="relative block aspect-square w-full overflow-hidden bg-[#f7f8fa]"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={imgSrc}
+                          alt={item.name}
+                          className={`h-full w-full object-cover transition-transform duration-300 hover:scale-105 ${
+                            !item.inStock ? "opacity-60" : ""
                           }`}
-                        >
-                          {badge}
+                        />
+                        {!item.inStock && (
+                          <span className="absolute right-[10px] top-[10px] rounded-full bg-black/75 px-[10px] py-[4px] text-[10px] font-extrabold text-white">
+                            SOLD OUT
+                          </span>
+                        )}
+                      </Link>
+                      <div className="p-[14px]">
+                        <div className="flex flex-wrap gap-[4px]">
+                          {item.badges.slice(0, 2).map((badge) => (
+                            <span
+                              key={badge}
+                              className={`rounded-[4px] px-[7px] py-[2px] text-[10px] font-extrabold uppercase ${
+                                badge === "SOLD OUT"
+                                  ? "bg-[#ffe5e5] text-[#c62828]"
+                                  : badge === "PRE-ORDER"
+                                  ? "bg-[#fff3cd] text-[#856404]"
+                                  : "bg-[#dffafb] text-[#008f96]"
+                              }`}
+                            >
+                              {badge}
+                            </span>
+                          ))}
+                        </div>
+                        <span className="mt-[6px] block text-[11px] font-bold uppercase text-[#8e8e8e]">
+                          {item.fandomName || "Weverse"}
                         </span>
-                      ))}
+                        <Link
+                          href={`/shop/${item.slug}`}
+                          className="mt-[2px] block min-h-[38px] text-[14px] font-bold leading-[19px] text-black no-underline hover:text-[#009ba3]"
+                        >
+                          {item.name}
+                        </Link>
+                        {(item.reviewCount ?? 0) > 0 && (
+                          <p className="mb-0 mt-[4px] text-[11px] text-[#666666]">
+                            ★ {Number(item.avgRating ?? 0).toFixed(1)} (
+                            {item.reviewCount}) · {item.soldCount ?? 0} sold
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-black/[0.04] px-[14px] py-[12px]">
+                      <strong className="text-[16px] font-extrabold text-black">
+                        {formatUsdCents(item.minSkuPrice ?? item.basePrice)}
+                      </strong>
+                      {!item.inStock ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="h-[34px] cursor-not-allowed rounded-full bg-[#e5e8ee] px-[14px] text-[12px] font-bold text-[#8e8e8e]"
+                        >
+                          Sold Out
+                        </button>
+                      ) : hasMultiSku ? (
+                        <Link
+                          href={`/shop/${item.slug}`}
+                          className="inline-flex h-[34px] items-center rounded-full bg-black px-[14px] text-[12px] font-bold text-white no-underline transition-colors hover:bg-[#00cbd5]"
+                        >
+                          Select Options
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={addingId === item.id}
+                          onClick={() => void handleQuickAdd(item)}
+                          className="h-[34px] rounded-full bg-black px-[14px] text-[12px] font-bold text-white transition-colors hover:bg-[#00cbd5] disabled:opacity-50"
+                        >
+                          {addingId === item.id ? "Adding..." : "Add to Bag"}
+                        </button>
+                      )}
                     </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
 
-                  <strong className="mt-[6px] text-[15px] font-bold leading-[21px] text-black">
-                    {item.name}
-                  </strong>
-                  <p className="mb-0 mt-[6px] line-clamp-2 text-[12px] leading-[18px] text-[#666666]">
-                    {item.description}
-                  </p>
-
-                  <div className="mt-auto flex items-center justify-between pt-[16px]">
-                    <span className="text-[17px] font-extrabold text-black">
-                      ${item.priceUsd.toFixed(2)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addToCart({
-                          id: item.id,
-                          name: item.name,
-                          artistName: item.artistName,
-                          priceUsd: item.priceUsd,
-                          image: item.image,
-                        })
-                      }
-                      className="inline-flex h-[36px] items-center gap-[6px] rounded-full bg-black px-[16px] text-[12px] font-bold text-white transition-colors hover:bg-[#00cbd5]"
-                    >
-                      <ShoppingBagIcon className="h-[14px] w-[14px]" />
-                      <span>Add to Bag</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="mt-[28px] flex items-center justify-center gap-[10px]">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="h-[36px] rounded-full border border-[#dce0e8] px-[16px] text-[13px] font-bold text-black hover:bg-[#f7f8fa] disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-[13px] font-bold text-[#444444]">
+                Page {page + 1} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="h-[36px] rounded-full border border-[#dce0e8] px-[16px] text-[13px] font-bold text-black hover:bg-[#f7f8fa] disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </main>
 
         <WeverseFooter onOpenCookieSettings={openCookieModal} />
       </div>
 
-      {/* Interactive Shopping Bag Slide-Over Drawer */}
+      {/* Shopping Bag Drawer */}
       {bagOpen && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Shopping Bag"
-          className="fixed inset-0 z-[150] flex justify-end bg-black/40"
+          className="fixed inset-0 z-[140] flex justify-end bg-black/45"
           onClick={() => setBagOpen(false)}
         >
           <div
-            className="flex h-full w-full max-w-[400px] flex-col bg-white shadow-[-8px_0_32px_rgba(0,0,0,0.16)]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Shopping Bag"
             onClick={(e) => e.stopPropagation()}
+            className="flex h-full w-full max-w-[400px] flex-col bg-white shadow-[-10px_0_32px_rgba(0,0,0,0.2)]"
           >
-            <div className="flex h-[56px] items-center justify-between border-b border-black/[0.06] px-[20px]">
+            <div className="flex items-center justify-between border-b border-[#ebedf2] px-[20px] py-[16px]">
               <strong className="text-[17px] font-extrabold text-black">
                 Shopping Bag ({cartCount})
               </strong>
@@ -300,88 +635,135 @@ export function ShopPageClient() {
                 type="button"
                 onClick={() => setBagOpen(false)}
                 aria-label="Close bag"
-                className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-black hover:bg-black/[0.04]"
+                className="flex h-[32px] w-[32px] items-center justify-center rounded-full hover:bg-black/[0.05]"
               >
-                <CloseIcon className="h-[20px] w-[20px]" />
+                <CloseIcon className="h-[18px] w-[18px]" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-[20px] py-[16px]">
+            {cart.length > 0 && (
+              <div className="border-b border-[#ebedf2] bg-[#f7f8fa] px-[20px] py-[10px] text-[12px] text-[#444444]">
+                {remainingForFreeShipping === 0 ? (
+                  <span className="font-bold text-[#008d94]">
+                    Free shipping unlocked ($80.00+)!
+                  </span>
+                ) : (
+                  <span>
+                    Add{" "}
+                    <strong className="text-black">
+                      {formatUsdCents(remainingForFreeShipping)}
+                    </strong>{" "}
+                    more for free shipping ($80.00+)
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto p-[16px]">
               {cart.length === 0 ? (
-                <div className="py-[56px] text-center">
-                  <p className="m-0 text-[14px] font-medium text-[#8e8e8e]">
+                <div className="py-[60px] text-center">
+                  <p className="text-[14px] text-[#8e8e8e]">
                     Your shopping bag is currently empty.
                   </p>
                 </div>
               ) : (
-                <ul className="m-0 list-none divide-y divide-black/[0.05] p-0">
+                <div className="flex flex-col gap-[12px]">
                   {cart.map((item) => (
-                    <li
+                    <div
                       key={item.id}
-                      className="flex items-center gap-[12px] py-[14px]"
+                      className="flex items-center gap-[12px] rounded-[12px] border border-[#ebedf2] p-[10px]"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={item.image}
                         alt={item.name}
-                        className="h-[64px] w-[64px] shrink-0 rounded-[10px] object-cover"
+                        className="h-[58px] w-[58px] shrink-0 rounded-[8px] object-cover"
                       />
                       <div className="min-w-0 flex-1">
                         <span className="block text-[11px] font-bold text-[#8e8e8e]">
                           {item.artistName}
                         </span>
-                        <strong className="line-clamp-2 text-[13px] font-bold leading-[18px] text-black">
+                        <p className="m-0 truncate text-[13px] font-bold text-black">
                           {item.name}
-                        </strong>
-                        <div className="mt-[8px] flex items-center justify-between">
-                          <span className="text-[14px] font-extrabold text-black">
-                            ${(item.priceUsd * item.quantity).toFixed(2)}
+                        </p>
+                        {item.skuLabel && (
+                          <span className="block text-[11px] text-[#666666]">
+                            {item.skuLabel}
                           </span>
-                          <div className="flex items-center gap-[8px] rounded-full border border-black/10 px-[8px] py-[2px]">
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.id, -1)}
-                              aria-label="Decrease quantity"
-                              className="bg-transparent px-[4px] text-[14px] font-bold text-black"
-                            >
-                              −
-                            </button>
-                            <span className="text-[12px] font-bold">
-                              {item.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => updateCartQty(item.id, 1)}
-                              aria-label="Increase quantity"
-                              className="bg-transparent px-[4px] text-[14px] font-bold text-black"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
+                        )}
+                        <strong className="mt-[2px] block text-[13px] font-extrabold text-[#009ba3]">
+                          ${(item.priceUsd * item.quantity).toFixed(2)}
+                        </strong>
+                        {item.available === false && item.unavailableReason && (
+                          <span className="block text-[11px] font-bold text-[#c62828]">
+                            {item.unavailableReason}
+                          </span>
+                        )}
                       </div>
-                    </li>
+                      <div className="flex flex-col items-end gap-[6px]">
+                        <div className="flex items-center gap-[6px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void setCartItemQuantity(item, item.quantity - 1)
+                            }
+                            className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-black/15 text-[14px] font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="w-[18px] text-center text-[13px] font-bold">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void setCartItemQuantity(item, item.quantity + 1)
+                            }
+                            className="flex h-[26px] w-[26px] items-center justify-center rounded-full border border-black/15 text-[14px] font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void removeCartItem(item)}
+                          className="text-[11px] font-bold text-[#8e8e8e] hover:text-[#c62828]"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
             </div>
 
-            <div className="border-t border-black/[0.06] p-[20px]">
-              <div className="mb-[14px] flex items-center justify-between text-[15px]">
-                <span className="font-semibold text-[#666666]">Subtotal</span>
-                <strong className="text-[18px] font-extrabold text-black">
-                  ${subtotal.toFixed(2)}
-                </strong>
+            {cart.length > 0 && (
+              <div className="border-t border-[#ebedf2] p-[18px]">
+                <div className="flex items-center justify-between text-[15px]">
+                  <span className="font-semibold text-[#666666]">Subtotal</span>
+                  <strong className="text-[20px] font-extrabold text-black">
+                    {formatUsdCents(subtotalCents)}
+                  </strong>
+                </div>
+                <div className="mt-[14px] flex gap-[8px]">
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="h-[44px] rounded-full border border-black/15 bg-white px-[16px] text-[13px] font-bold text-[#666666] hover:bg-[#f7f8fa]"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleProceedCheckout}
+                    className="h-[44px] flex-1 rounded-full bg-[#00cbd5] text-[14px] font-extrabold text-white hover:bg-[#00b8c1]"
+                  >
+                    Proceed to Checkout
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={cart.length === 0}
-                onClick={handleCheckout}
-                className="h-[48px] w-full rounded-full bg-[#00cbd5] text-[15px] font-extrabold text-white transition-colors hover:bg-[#00b8c1] disabled:opacity-40"
-              >
-                Complete Demo Order
-              </button>
-            </div>
+            )}
           </div>
         </div>
       )}
