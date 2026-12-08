@@ -16,8 +16,8 @@ export async function generateMetadata({
   const artist = getArtistBySlug(slug);
   const displayName = artist ? artist.name : slug.toUpperCase();
   return {
-    title: `${displayName} - Weverse`,
-    description: `Connect with ${displayName} and global fans on Weverse.`,
+    title: `${displayName} - IllitOne`,
+    description: `Connect with ${displayName} and global fans on IllitOne.`,
   };
 }
 

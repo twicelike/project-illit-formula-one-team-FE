@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ShopPageClient } from "@/components/sites/weverse/ShopPageClient";
 
 export const metadata: Metadata = {
-  title: "Weverse Shop - Official Artist Merch",
+  title: "IllitOne Shop - Official Artist Merch",
   description: "Shop official artist albums, Season's Greetings, and Black Friday merch locally.",
 };
 

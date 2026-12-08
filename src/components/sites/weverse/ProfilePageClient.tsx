@@ -614,7 +614,7 @@ export function ProfilePageClient() {
         editName.trim() ||
         profile?.name ||
         user?.nickname ||
-        "Weverse Member";
+        "IllitOne Member";
       try {
         const updated = await authApi.updateMyProfile({
           name: fallbackName,
@@ -1140,7 +1140,7 @@ export function ProfilePageClient() {
     profile?.artistProfile?.stageName ||
     profile?.name ||
     user?.nickname ||
-    "Weverse Fan";
+    "IllitOne Fan";
   const displayEmail = profile?.email || user?.email || "fan@weverse.local";
   const displayAvatar =
     profile?.artistProfile?.avatar ||
@@ -1169,7 +1169,7 @@ export function ProfilePageClient() {
           </button>
           <Link
             href="/"
-            aria-label="Weverse Home"
+            aria-label="IllitOne Home"
             className="flex items-center text-black no-underline"
           >
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
@@ -1193,7 +1193,7 @@ export function ProfilePageClient() {
             onClick={() =>
               setDmMode(dmMode === "closed" ? "home" : "minimized")
             }
-            aria-label="Weverse DM"
+            aria-label="IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -1230,7 +1230,7 @@ export function ProfilePageClient() {
           ) : (
             <div className="rounded-[14px] bg-[#f7f8fa] p-[14px]">
               <p className="m-0 text-[13px] text-[#666666]">
-                Sign in to manage your Weverse profile &amp; follow artists.
+                Sign in to manage your IllitOne profile &amp; follow artists.
               </p>
               <button
                 type="button"
@@ -1323,7 +1323,7 @@ export function ProfilePageClient() {
               className="flex h-[42px] items-center gap-[8px] rounded-[10px] px-[12px] text-[13px] font-semibold text-[#484848] no-underline hover:bg-black/[0.04]"
             >
               <ShopSquircleIcon className="h-[18px] w-[18px] text-[#666666]" />
-              <span>Weverse Shop</span>
+              <span>IllitOne Shop</span>
             </Link>
             {(profile?.role?.toUpperCase() === "ADMIN" ||
               user?.role?.toUpperCase() === "ADMIN") && (
@@ -1378,10 +1378,10 @@ export function ProfilePageClient() {
             <div className="rounded-[20px] border border-black/[0.06] bg-white p-[40px] text-center shadow-sm">
               <UserGuestIcon className="mx-auto h-[48px] w-[48px] text-[#00cbd5]" />
               <h1 className="m-0 mt-[14px] text-[22px] font-extrabold text-black">
-                Sign in to view your Weverse Profile
+                Sign in to view your IllitOne Profile
               </h1>
               <p className="mx-auto mb-0 mt-[8px] max-w-[460px] text-[14px] text-[#666666]">
-                Log in with your Weverse account to edit your profile, manage
+                Log in with your IllitOne account to edit your profile, manage
                 your password, view your Followers &amp; Following network, and
                 browse your Following Feed.
               </p>
@@ -1401,7 +1401,7 @@ export function ProfilePageClient() {
                 <div className="flex flex-wrap items-center justify-between gap-[12px] rounded-[14px] bg-[#121c2e] px-[20px] py-[16px] text-white">
                   <div>
                     <span className="block text-[12px] font-extrabold uppercase tracking-wider text-[#00cbd5]">
-                      WEVERSE PERSONAL PROFILE
+                      ILLITONE PERSONAL PROFILE
                     </span>
                     <span className="mt-[2px] block text-[12px] text-white/75">
                       Manage your personal profile, community posts, fan letters,
@@ -1410,7 +1410,7 @@ export function ProfilePageClient() {
                   </div>
                   <div className="flex items-center gap-[8px]">
                     <span className="rounded-full bg-[#00cbd5] px-[12px] py-[4px] text-[11px] font-extrabold text-white">
-                      {isArtistRole ? "OFFICIAL ARTIST" : "WEVERSE MEMBER"}
+                      {isArtistRole ? "OFFICIAL ARTIST" : "ILLITONE MEMBER"}
                     </span>
                     {profile?.id && (
                       <Link
@@ -2012,7 +2012,7 @@ export function ProfilePageClient() {
                     <div className="space-y-[14px]">
                       <div className="flex flex-wrap items-center justify-between gap-[10px] rounded-[14px] bg-white px-[18px] py-[14px] shadow-sm">
                         <h2 className="m-0 text-[16px] font-extrabold text-black">
-                          My Weverse Shop Orders
+                          My IllitOne Shop Orders
                         </h2>
                         <select
                           aria-label="Filter orders by status"
@@ -2046,7 +2046,7 @@ export function ProfilePageClient() {
                             href="/shop"
                             className="mt-[12px] inline-flex h-[36px] items-center rounded-full bg-[#00cbd5] px-[18px] text-[12px] font-extrabold text-white no-underline"
                           >
-                            Browse Weverse Shop
+                            Browse IllitOne Shop
                           </Link>
                         </div>
                       ) : (
@@ -2127,7 +2127,7 @@ export function ProfilePageClient() {
                         </div>
                         <p className="mb-0 mt-[4px] text-[12px] text-[#666666]">
                           {isArtistRole
-                            ? "Update your official Weverse Artist stage name, biography, and profile picture."
+                            ? "Update your official IllitOne Artist stage name, biography, and profile picture."
                             : "Switch to an official Artist account to customize your artist profile and read fan letters."}
                         </p>
 

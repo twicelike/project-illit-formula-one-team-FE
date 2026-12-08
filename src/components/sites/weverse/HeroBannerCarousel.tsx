@@ -64,7 +64,7 @@ export function HeroBannerCarousel() {
           }
         }}
       >
-        {/* Crossfading blurred dynamic backdrop stack matching Weverse 3.0 */}
+        {/* Crossfading blurred dynamic backdrop stack matching IllitOne 3.0 */}
         <div
           className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
           aria-hidden="true"

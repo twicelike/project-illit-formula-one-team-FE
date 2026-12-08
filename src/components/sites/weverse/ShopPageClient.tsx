@@ -131,7 +131,7 @@ export function ShopPageClient() {
       setTotalPages(res.totalPages ?? 0);
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Failed to load Weverse Shop catalog"
+        err instanceof Error ? err.message : "Failed to load IllitOne Shop catalog"
       );
     } finally {
       setLoading(false);
@@ -181,7 +181,7 @@ export function ShopPageClient() {
         skuId: item.defaultSkuId,
         productSlug: item.slug,
         name: item.name,
-        artistName: item.fandomName || "Weverse Shop",
+        artistName: item.fandomName || "IllitOne Shop",
         priceUsd: Number((item.basePrice / 100).toFixed(2)),
         image: item.thumbnailUrl || "/sites/weverse/hero/slide-15.webp",
       });
@@ -225,13 +225,13 @@ export function ShopPageClient() {
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
           </Link>
           <strong className="text-[19px] font-extrabold leading-[24px] text-black">
-            Weverse Shop
+            IllitOne Shop
           </strong>
         </div>
 
@@ -262,7 +262,7 @@ export function ShopPageClient() {
           <button
             type="button"
             onClick={openDmHome}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -289,7 +289,7 @@ export function ShopPageClient() {
                 OFFICIAL MERCHANDISE
               </span>
               <h1 className="m-0 mt-[10px] text-[28px] font-extrabold leading-[34px] max-[673px]:text-[22px]">
-                Weverse Shop Global Store
+                IllitOne Shop Global Store
               </h1>
               <p className="mb-0 mt-[6px] text-[14px] text-white/85">
                 Official artist albums, light sticks, limited tour apparel, and
@@ -532,7 +532,7 @@ export function ShopPageClient() {
                           ))}
                         </div>
                         <span className="mt-[6px] block text-[11px] font-bold uppercase text-[#8e8e8e]">
-                          {item.fandomName || "Weverse"}
+                          {item.fandomName || "IllitOne"}
                         </span>
                         <Link
                           href={`/shop/${item.slug}`}

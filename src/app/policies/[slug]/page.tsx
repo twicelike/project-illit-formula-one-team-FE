@@ -12,8 +12,8 @@ export async function generateMetadata({
   const { slug } = await params;
   const label = slug.charAt(0).toUpperCase() + slug.slice(1);
   return {
-    title: `${label} - Weverse Policies`,
-    description: `Official Weverse ${label} and platform information.`,
+    title: `${label} - IllitOne Policies`,
+    description: `Official IllitOne ${label} and platform information.`,
   };
 }
 

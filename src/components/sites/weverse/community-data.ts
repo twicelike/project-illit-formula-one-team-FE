@@ -120,11 +120,11 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
     id: "40731",
     artistSlug: "illit",
     artistName: "ILLIT",
-    title: "[EVENT] ILLIT Weverse DM Special Event!",
+    title: "[EVENT] ILLIT IllitOne DM Special Event!",
     date: "Nov 10, 12:00",
     shortDate: "2026.11.10",
     intro:
-      "Hello from BELIFT LAB.\nTo thank everyone for the love and support for ILLIT 5th Mini Album ‘Break Even’, we're hosting an exclusive Weverse DM unreleased image giveaway event!\n\nSend a message using Weverse DM to the artist right now and get an unreleased exclusive image!",
+      "Hello from BELIFT LAB.\nTo thank everyone for the love and support for ILLIT 5th Mini Album ‘Break Even’, we're hosting an exclusive IllitOne DM unreleased image giveaway event!\n\nSend a message using IllitOne DM to the artist right now and get an unreleased exclusive image!",
     sections: [
       {
         heading: "[Event Period]",
@@ -134,7 +134,7 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
         heading: "[Event Prize]",
         lines: [
           "An unreleased exclusive image of the ILLIT member",
-          "※ The images will be sent via each member's Weverse DM.",
+          "※ The images will be sent via each member's IllitOne DM.",
         ],
       },
       {
@@ -149,11 +149,11 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
       },
     ],
     notes: [
-      "1. Sending messages that are irrelevant to the artist or violating the Weverse Community Guideline will result in penalties.",
+      "1. Sending messages that are irrelevant to the artist or violating the IllitOne Community Guideline will result in penalties.",
       "2. Participating in the event with messages using fraudulent methods, such as spamming and other abusive actions, will result in exclusion from the draw or cancellation of the prize.",
-      "3. You must have a valid Weverse DM subscription on the event prize distribution date to receive the event prize.",
+      "3. You must have a valid IllitOne DM subscription on the event prize distribution date to receive the event prize.",
     ],
-    ctaLabel: "Go to Weverse DM",
+    ctaLabel: "Go to IllitOne DM",
     ctaType: "dm",
   },
   {
@@ -222,12 +222,12 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
     id: "40947",
     artistSlug: "boynextdoor",
     artistName: "BOYNEXTDOOR",
-    title: "[EVENT] BOYNEXTDOOR Weverse DM Special Gift Event!",
+    title: "[EVENT] BOYNEXTDOOR IllitOne DM Special Gift Event!",
     date: "Nov 14, 14:00",
     shortDate: "2026.11.14",
     isNew: true,
     intro:
-      "Hello from KOZ ENTERTAINMENT.\nCelebrate BOYNEXTDOOR's Weverse DM anniversary with an exclusive behind-the-scenes voice & selfie gift event!",
+      "Hello from KOZ ENTERTAINMENT.\nCelebrate BOYNEXTDOOR's IllitOne DM anniversary with an exclusive behind-the-scenes voice & selfie gift event!",
     sections: [
       {
         heading: "[Event Period]",
@@ -236,25 +236,25 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
       {
         heading: "[How to Participate]",
         lines: [
-          "Send a cheerful message via Weverse DM to any BOYNEXTDOOR member during the event period.",
+          "Send a cheerful message via IllitOne DM to any BOYNEXTDOOR member during the event period.",
         ],
       },
     ],
     notes: [
-      "1. Active Weverse DM subscription is required at prize distribution.",
+      "1. Active IllitOne DM subscription is required at prize distribution.",
     ],
-    ctaLabel: "Open Weverse DM",
+    ctaLabel: "Open IllitOne DM",
     ctaType: "dm",
   },
   {
     id: "40946",
     artistSlug: "enhypen",
     artistName: "ENHYPEN",
-    title: "[EVENT] ENHYPEN Weverse DM Special Gift Event!",
+    title: "[EVENT] ENHYPEN IllitOne DM Special Gift Event!",
     date: "Nov 13, 14:00",
     shortDate: "2026.11.13",
     intro:
-      "Hello from BELIFT LAB.\nSend a message to ENHYPEN on Weverse DM during the promotion window to receive an unreleased backstage photo card image!",
+      "Hello from BELIFT LAB.\nSend a message to ENHYPEN on IllitOne DM during the promotion window to receive an unreleased backstage photo card image!",
     sections: [
       {
         heading: "[Event Period]",
@@ -262,13 +262,13 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
       },
       {
         heading: "[Event Prize]",
-        lines: ["Unreleased member selfie image delivered directly in Weverse DM."],
+        lines: ["Unreleased member selfie image delivered directly in IllitOne DM."],
       },
     ],
     notes: [
       "1. Only messages sent within the event window qualify.",
     ],
-    ctaLabel: "Open Weverse DM",
+    ctaLabel: "Open IllitOne DM",
     ctaType: "dm",
   },
   {
@@ -279,7 +279,7 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
     date: "Nov 12, 11:00",
     shortDate: "2026.11.12",
     intro:
-      'Hello from PLEDIS Entertainment.\nCelebrate the launch of DK & JEONGHAN\'S "NO-CLUE" TRIP VOD & Photobook edition with a special Weverse Shop pre-order gift event!',
+      'Hello from PLEDIS Entertainment.\nCelebrate the launch of DK & JEONGHAN\'S "NO-CLUE" TRIP VOD & Photobook edition with a special IllitOne Shop pre-order gift event!',
     sections: [
       {
         heading: "[Pre-order Schedule]",
@@ -301,13 +301,13 @@ export const GLOBAL_NOTICES: CommunityNotice[] = [
   {
     id: "black-friday-2026",
     artistSlug: "illit",
-    artistName: "Weverse Shop",
+    artistName: "IllitOne Shop",
     title: "[CAMPAIGN] 2026 BLACK FRIDAY — UP TO 90% OFF!",
     date: "Nov 20, 00:00",
     shortDate: "2026.11.20",
     isNew: true,
     intro:
-      "Weverse Shop's biggest annual event is here! From Nov 20 to Dec 04, enjoy up to 90% OFF official artist albums, tour merch, Season's Greetings, and daily flash drops.",
+      "IllitOne Shop's biggest annual event is here! From Nov 20 to Dec 04, enjoy up to 90% OFF official artist albums, tour merch, Season's Greetings, and daily flash drops.",
     sections: [
       {
         heading: "[Campaign Period]",
@@ -396,7 +396,7 @@ export const LOCAL_SHOP_ITEMS: CommunityMerchItem[] = [
     image: "/sites/weverse/hero/slide-05.webp",
     badges: ["PRE-ORDER", "GIFT"],
     description:
-      "Complete 2027 package with diary, poster set, and special Weverse Shop pre-order photo frame.",
+      "Complete 2027 package with diary, poster set, and special IllitOne Shop pre-order photo frame.",
   },
   {
     id: "bts-kaohsiung-hoodie",
@@ -697,7 +697,7 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
       idx % 6
     ],
     avatar: idx === 0 ? artist.logoImage : artist.headerImage,
-    bio: `Official ${artist.name} member on Weverse.`,
+    bio: `Official ${artist.name} member on IllitOne.`,
   }));
 
   const artistNotices = GLOBAL_NOTICES.filter(
@@ -711,24 +711,24 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
             id: `notice-${artist.slug}-welcome`,
             artistSlug: artist.slug,
             artistName: artist.name,
-            title: `[NOTICE] Welcome to the Official ${artist.name} Weverse Community!`,
+            title: `[NOTICE] Welcome to the Official ${artist.name} IllitOne Community!`,
             date: "Nov 19, 12:00",
             shortDate: "2026.11.19",
             isNew: true,
-            intro: `Welcome to ${artist.name}'s official global fandom community on Weverse!\nConnect with ${artist.name} through Artist posts, Fan Feed, Media, LIVE broadcasts, and Weverse DM.`,
+            intro: `Welcome to ${artist.name}'s official global fandom community on IllitOne!\nConnect with ${artist.name} through Artist posts, Fan Feed, Media, LIVE broadcasts, and IllitOne DM.`,
             sections: [
               {
                 heading: "[Community Guide]",
                 lines: [
                   "• Tap 'Join Now' in the banner to add this community to your My Communities sidebar.",
-                  "• Share supportive posts and fan letters while following Weverse Community Guidelines.",
+                  "• Share supportive posts and fan letters while following IllitOne Community Guidelines.",
                 ],
               },
             ],
             notes: [
               "1. Enjoy exclusive behind-the-scenes updates and LIVE replays right here.",
             ],
-            ctaLabel: "Open Weverse DM",
+            ctaLabel: "Open IllitOne DM",
             ctaType: "dm",
           },
         ];
@@ -745,7 +745,7 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
       priceUsd: 49.0,
       image: artist.headerImage,
       badges: ["EXCLUSIVE"],
-      description: `Official wireless concert light stick synchronized for ${artist.name} stages and Weverse LIVE broadcasts.`,
+      description: `Official wireless concert light stick synchronized for ${artist.name} stages and IllitOne LIVE broadcasts.`,
     },
     {
       id: `${artist.slug}-seasons-greetings-2027`,
@@ -842,7 +842,7 @@ export function getCommunityDetail(slug: string): CommunityDetailBundle {
         date: "Nov 18, 18:00",
         views: "94K",
         likes: "19.4K",
-        description: `Exclusive greeting & behind-the-scenes clip from ${artist.name} on Weverse.`,
+        description: `Exclusive greeting & behind-the-scenes clip from ${artist.name} on IllitOne.`,
       },
       {
         id: `${artist.slug}-live-1`,

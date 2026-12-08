@@ -80,7 +80,7 @@ export function WeverseGlobalMenuDrawer({
           <Link
             href="/"
             onClick={onClose}
-            aria-label="Weverse Home"
+            aria-label="IllitOne Home"
             className="flex items-center text-black no-underline"
           >
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />

@@ -4,7 +4,7 @@ import { AdminConsoleClient } from "@/components/sites/weverse/AdminConsoleClien
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Admin & Moderation Console - Weverse",
+  title: "Admin & Moderation Console - IllitOne",
   description:
     "Manage entertainment agencies, artist communities, official artist accounts, fan letter templates, and content moderation.",
 };

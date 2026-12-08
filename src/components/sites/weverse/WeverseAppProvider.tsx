@@ -515,7 +515,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
                 freshProfile.artistProfile?.stageName ||
                 freshProfile.name ||
                 prev.user?.nickname ||
-                "Weverse Fan",
+                "IllitOne Fan",
               email: freshProfile.email ?? prev.user?.email ?? "",
               avatar:
                 freshProfile.artistProfile?.avatar ||
@@ -585,7 +585,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
                 nickname:
                   profile.artistProfile?.stageName ||
                   profile.name ||
-                  "Weverse Fan",
+                  "IllitOne Fan",
                 email: profile.email ?? "",
                 avatar:
                   profile.artistProfile?.avatar || profile.avatar || null,
@@ -1051,9 +1051,9 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
   );
 
   const loginDemo = useCallback(
-    (nickname = "Weverse Fan") => {
+    (nickname = "IllitOne Fan") => {
       const nextUser: DemoUser = {
-        nickname: nickname.trim() || "Weverse Fan",
+        nickname: nickname.trim() || "IllitOne Fan",
         email: "fan@weverse.local",
         role: "FAN",
         jellyBalance: 350,
@@ -1087,7 +1087,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     (amount: number) => {
       updateClientStore((prev) => {
         const base = prev.user ?? {
-          nickname: "Weverse Fan",
+          nickname: "IllitOne Fan",
           email: "fan@weverse.local",
           jellyBalance: 350,
         };
@@ -1229,7 +1229,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     (postId: string, text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      const author = user?.nickname ?? "Weverse Fan";
+      const author = user?.nickname ?? "IllitOne Fan";
       const comment: UserPostComment = {
         id: `uc-${Date.now()}`,
         author,
@@ -1254,7 +1254,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       const newPost: UserCreatedPost = {
         id: `up-${Date.now()}`,
         artistSlug,
-        authorName: user?.nickname ?? "Weverse Fan",
+        authorName: user?.nickname ?? "IllitOne Fan",
         timestamp: "Just now",
         body: trimmed,
         likes: 1,
@@ -1403,7 +1403,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
           productSlug: ci.productSlug,
           skuLabel: attrVals.length > 0 ? attrVals.join(" / ") : ci.skuCode,
           name: ci.productName,
-          artistName: ci.fandomName || "Weverse Shop",
+          artistName: ci.fandomName || "IllitOne Shop",
           priceUsd: Number((ci.unitPrice / 100).toFixed(2)),
           image: ci.thumbnailUrl || "/sites/weverse/hero/slide-15.webp",
           quantity: ci.quantity,
@@ -1613,7 +1613,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     >
       {children}
 
-      {/* Global Floating Weverse DM Widget */}
+      {/* Global Floating IllitOne DM Widget */}
       <WeverseDmWidget
         mode={dmMode}
         selectedTab={dmSelectedTab}
@@ -1639,7 +1639,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         onShowToast={showToast}
       />
 
-      {/* Global Weverse AI RAG Chatbot Widget (authenticated users only) */}
+      {/* Global IllitOne AI RAG Chatbot Widget (authenticated users only) */}
       <WeverseAiChatWidget
         user={user}
         onRequestLogin={openLoginModal}
@@ -1700,7 +1700,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         />
       )}
 
-      {/* Authentic Weverse DM Notification Modal */}
+      {/* Authentic IllitOne DM Notification Modal */}
       {pendingDmLoginAction && (
         <div
           role="dialog"

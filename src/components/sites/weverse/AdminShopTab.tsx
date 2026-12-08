@@ -839,7 +839,7 @@ export function AdminShopTab({ fandoms, onShowToast }: AdminShopTabProps) {
       <div className="flex flex-wrap items-center justify-between gap-[12px] rounded-[18px] border border-[#ebebef] bg-white px-[20px] py-[14px] shadow-sm">
         <div>
           <h2 className="text-[18px] font-black text-[#121417]">
-            Weverse Shop Administration
+            IllitOne Shop Administration
           </h2>
           <p className="text-[12.5px] font-medium text-[#6f7682]">
             Manage catalog SKUs, categories, order fulfillment, vouchers, and
@@ -1699,7 +1699,7 @@ export function AdminShopTab({ fandoms, onShowToast }: AdminShopTabProps) {
                 Code *
                 <input
                   type="text"
-                  placeholder="WEVERSE10"
+                  placeholder="ILLITONE10"
                   value={vCode}
                   onChange={(e) => setVCode(e.target.value)}
                   className="mt-[4px] w-full rounded-[10px] border border-[#dfe3ea] px-[10px] py-[7px] font-mono text-[13px] uppercase"

@@ -275,7 +275,7 @@ export function WeverseDmWidget({
           onClick={() => onModeChange("home")}
           className="flex items-center gap-[8px] bg-transparent text-[13px] font-extrabold text-[#111111]"
         >
-          <span>Weverse DM</span>
+          <span>IllitOne DM</span>
           {currentUser && totalUnreadCount > 0 && (
             <span className="rounded-full bg-[#e53955] px-[7px] py-[2px] text-[11px] font-bold text-white">
               {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
@@ -505,7 +505,7 @@ export function WeverseDmWidget({
 
   return (
     <aside
-      aria-label="Weverse DM"
+      aria-label="IllitOne DM"
       className="fixed bottom-[16px] right-[16px] z-[135] flex h-[590px] max-h-[calc(100vh-32px)] w-[390px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[20px] border border-black/[0.08] bg-white shadow-[0_20px_60px_rgba(0,0,0,0.22)]"
     >
       {/* Top Bar */}
@@ -554,7 +554,7 @@ export function WeverseDmWidget({
           ) : (
             <div className="flex items-center gap-[8px]">
               <h2 className="m-0 text-[16px] font-extrabold text-[#111111]">
-                {mode === "artist-list" ? "Select an Artist" : "Weverse DM"}
+                {mode === "artist-list" ? "Select an Artist" : "IllitOne DM"}
               </h2>
               {currentUser && totalUnreadCount > 0 && mode === "home" && (
                 <span className="rounded-full bg-[#e53955] px-[7px] py-[2px] text-[10px] font-bold text-white">
@@ -1094,7 +1094,7 @@ export function WeverseDmWidget({
                         </span>
                       </div>
                       <p className="mt-[2px] mb-0 truncate text-[11px] text-[#666666]">
-                        {artist.statusText || "Available for Weverse DM"}
+                        {artist.statusText || "Available for IllitOne DM"}
                       </p>
                     </div>
                   </div>

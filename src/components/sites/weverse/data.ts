@@ -56,7 +56,7 @@ export const BLACK_FRIDAY_POPUP = {
 export const HERO_SLIDES: HeroSlide[] = [
   {
     id: 6539,
-    firstTitle: "Weverse DM 33% Off",
+    firstTitle: "IllitOne DM 33% Off",
     secondTitle: "Promotion Ends Soon!",
     subTitle: "Check it out now",
     secondSubTitle: "and save on your subscription",
@@ -71,7 +71,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "PiXXiE",
     secondTitle: "Community Open",
     subTitle: "Get closer with PiXXiE",
-    secondSubTitle: "on Weverse!",
+    secondSubTitle: "on IllitOne!",
     textColor: "#FFFFFF",
     backdropColor: "#0d0d0d",
     image: "/sites/weverse/hero/slide-02.webp",
@@ -95,7 +95,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "SEVENTEEN",
     secondTitle: "2027 SEASON'S GREETINGS",
     subTitle: "Pre-order now",
-    secondSubTitle: "on Weverse Shop!",
+    secondSubTitle: "on IllitOne Shop!",
     textColor: "#000000",
     backdropColor: "#9ec4cf",
     image: "/sites/weverse/hero/slide-04.webp",
@@ -107,7 +107,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "BOYNEXTDOOR",
     secondTitle: "2027 SEASON'S GREETINGS",
     subTitle: "Pre-order now",
-    secondSubTitle: "on Weverse Shop!",
+    secondSubTitle: "on IllitOne Shop!",
     textColor: "#FFFFFF",
     backdropColor: "#1f2e47",
     image: "/sites/weverse/hero/slide-05.webp",
@@ -119,7 +119,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "TWS",
     secondTitle: "2027 SEASON'S GREETINGS",
     subTitle: "Pre-order now",
-    secondSubTitle: "on Weverse Shop!",
+    secondSubTitle: "on IllitOne Shop!",
     textColor: "#FFFFFF",
     backdropColor: "#6ba9de",
     image: "/sites/weverse/hero/slide-06.webp",
@@ -131,7 +131,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "'DEARLIT'",
     secondTitle: "Dear My Winter Fairy",
     subTitle: "Official Merch",
-    secondSubTitle: "Available now on Weverse Shop!",
+    secondSubTitle: "Available now on IllitOne Shop!",
     textColor: "#FFFFFF",
     backdropColor: "#73859c",
     image: "/sites/weverse/hero/slide-07.webp",
@@ -143,7 +143,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "Billboard Korea",
     secondTitle: "Artist Magazine",
     subTitle: "x Mark Lee",
-    secondSubTitle: "Pre-order now on Weverse Shop!",
+    secondSubTitle: "Pre-order now on IllitOne Shop!",
     textColor: "#FFFFFF",
     backdropColor: "#534942",
     image: "/sites/weverse/hero/slide-08.webp",
@@ -167,7 +167,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "2027",
     secondTitle: "SEASON’S GREETINGS",
     subTitle: "[Wishing You a Bright Future!]",
-    secondSubTitle: "Pre-order now on Weverse Shop!",
+    secondSubTitle: "Pre-order now on IllitOne Shop!",
     textColor: "#FFFFFF",
     backdropColor: "#669cb3",
     image: "/sites/weverse/hero/slide-10.webp",
@@ -177,7 +177,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     id: 6524,
     communityName: "BOYNEXTDOOR",
     firstTitle: "BOYNEXTDOOR",
-    secondTitle: "Weverse DM",
+    secondTitle: "IllitOne DM",
     subTitle: "Check out the event",
     secondSubTitle: "and get the special gift!",
     textColor: "#FFFFFF",
@@ -203,7 +203,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     firstTitle: "HANBIN",
     secondTitle: "Community Open",
     subTitle: "Get closer with HANBIN",
-    secondSubTitle: "on Weverse!",
+    secondSubTitle: "on IllitOne!",
     textColor: "#FFFFFF",
     backdropColor: "#19191b",
     image: "/sites/weverse/hero/slide-13.webp",
@@ -213,7 +213,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     id: 6531,
     communityName: "ENHYPEN",
     firstTitle: "ENHYPEN",
-    secondTitle: "Weverse DM",
+    secondTitle: "IllitOne DM",
     subTitle: "Check out the event",
     secondSubTitle: "and get the special gift!",
     textColor: "#FFFFFF",
@@ -225,7 +225,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     id: 6492,
     communityName: "ILLIT",
     firstTitle: "ILLIT",
-    secondTitle: "Weverse DM",
+    secondTitle: "IllitOne DM",
     subTitle: "Check out the event",
     secondSubTitle: "and get the special gift!",
     textColor: "#FFFFFF",
@@ -236,7 +236,7 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     id: 6475,
     communityName: "LEE SEYOUNG",
-    firstTitle: "Weverse DM",
+    firstTitle: "IllitOne DM",
     secondTitle: "Subscribe on web",
     subTitle: "and get +6 days",
     secondSubTitle: "Until December 9, 23:59 (KST)",
@@ -248,7 +248,7 @@ export const HERO_SLIDES: HeroSlide[] = [
   {
     id: 6468,
     communityName: "ASC2NT",
-    firstTitle: "Weverse DM",
+    firstTitle: "IllitOne DM",
     secondTitle: "Subscribe on web",
     subTitle: "and get +6 days",
     secondSubTitle: "Until November 25, 23:59 (KST)",
@@ -380,7 +380,7 @@ export const DM_BATCHES: DmArtistChip[][] = [
 ];
 
 /**
- * Real Weverse communities using 100% locally downloaded authentic Weverse assets.
+ * Real IllitOne communities using 100% locally downloaded authentic IllitOne assets.
  * First 4 match the primary desktop screenshot's Sidebar Recommended & top grid rows exactly.
  */
 export const FEATURED_ARTISTS: FeaturedArtist[] = [
@@ -894,7 +894,7 @@ export const FEATURED_ARTISTS: FeaturedArtist[] = [
 
 export const SEARCH_FILTER_TABS = [
   "All",
-  "Weverse DM",
+  "IllitOne DM",
   "New",
   "Group",
   "Solo",
@@ -1123,7 +1123,7 @@ export const FOOTER_LEGAL_LINKS = [
   { label: "Privacy Policy", href: "/policies/privacy", bold: true },
   { label: "Cookie Policy", href: "/policies/cookie", bold: false },
   { label: "Cookie Settings", href: "#cookie-settings", bold: false, isCookieSettings: true },
-  { label: "Join Weverse", href: "/policies/join", bold: false },
+  { label: "Join IllitOne", href: "/policies/join", bold: false },
   { label: "Help", href: "/policies/help", bold: false },
 ] as const;
 
@@ -1140,7 +1140,7 @@ export const COOKIE_CATEGORIES = [
     title: "Analytical/Performance Cookies",
     required: false,
     description:
-      "These cookies allow us to collect statistical information about how visitors use Weverse, such as page visits and error reports, so we can continuously measure and improve service performance.",
+      "These cookies allow us to collect statistical information about how visitors use IllitOne, such as page visits and error reports, so we can continuously measure and improve service performance.",
   },
   {
     key: "functional",

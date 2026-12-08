@@ -4,9 +4,9 @@ import { ProfilePageClient } from "@/components/sites/weverse/ProfilePageClient"
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "My Profile & Settings - Weverse",
+  title: "My Profile & Settings - IllitOne",
   description:
-    "Manage your Weverse profile, artist studio settings, following feed, and sent fan letters.",
+    "Manage your IllitOne profile, artist studio settings, following feed, and sent fan letters.",
 };
 
 export default function ProfilePage() {

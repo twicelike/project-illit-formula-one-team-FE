@@ -147,7 +147,7 @@ export function NotificationCenterClient() {
           </button>
           <Link
             href="/"
-            aria-label="Weverse Home"
+            aria-label="IllitOne Home"
             className="flex items-center text-black no-underline"
           >
             <WeverseWordmarkIcon className="h-[20px] w-[95px]" />
@@ -161,7 +161,7 @@ export function NotificationCenterClient() {
             onClick={() =>
               setDmMode(dmMode === "closed" ? "home" : "minimized")
             }
-            aria-label="Weverse DM"
+            aria-label="IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -197,7 +197,7 @@ export function NotificationCenterClient() {
               onClick={() => openLoginModal()}
               className="mt-[20px] rounded-full bg-[#00cbd5] px-[24px] py-[10px] text-[14px] font-extrabold text-white hover:bg-[#00b8c1]"
             >
-              Sign in to Weverse
+              Sign in to IllitOne
             </button>
           </div>
         ) : (

@@ -154,7 +154,7 @@ export function JellyPageClient() {
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -169,13 +169,13 @@ export function JellyPageClient() {
             href="/shop"
             className="hidden h-[36px] items-center rounded-full border border-black/10 bg-white px-[12px] text-[12px] font-bold text-black no-underline hover:bg-[#f7f8fa] sm:inline-flex"
           >
-            Weverse Shop
+            IllitOne Shop
           </Link>
           <NotificationBellButton variant="light" />
           <button
             type="button"
             onClick={openDmHome}
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -201,7 +201,7 @@ export function JellyPageClient() {
               <JellySquircleIcon className="h-[52px] w-[52px] shrink-0 text-[#00cbd5]" />
               <div>
                 <span className="text-[12px] font-bold uppercase tracking-wide text-[#009ba3]">
-                  Weverse Digital Currency (1 J = {formatUsdCents(jellyRateCents)})
+                  IllitOne Digital Currency (1 J = {formatUsdCents(jellyRateCents)})
                 </span>
                 <h1 className="m-0 mt-[2px] text-[28px] font-extrabold leading-[34px] text-black max-[673px]:text-[22px]">
                   {user
@@ -213,7 +213,7 @@ export function JellyPageClient() {
                     ? `Signed in as ${user.nickname} · Value ≈ ${formatUsdCents(
                         walletBalance * jellyRateCents
                       )}`
-                    : "Sign in to top up your Jelly wallet and check out on Weverse Shop."}
+                    : "Sign in to top up your Jelly wallet and check out on IllitOne Shop."}
                 </p>
               </div>
             </div>
@@ -425,7 +425,7 @@ export function JellyPageClient() {
           <section className="mt-[32px] grid grid-cols-2 gap-[16px] max-[673px]:grid-cols-1">
             <div className="rounded-[16px] border border-[#ebedf2] bg-[#f7f8fa] p-[20px]">
               <strong className="block text-[16px] font-bold text-black">
-                Weverse Shop Checkout
+                IllitOne Shop Checkout
               </strong>
               <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
                 Pay instantly for albums, official light sticks, and artist
@@ -435,13 +435,13 @@ export function JellyPageClient() {
                 href="/shop"
                 className="mt-[14px] inline-flex h-[36px] items-center rounded-full bg-[#00cbd5] px-[16px] text-[12px] font-bold text-white no-underline hover:bg-[#00b8c1]"
               >
-                Browse Weverse Shop →
+                Browse IllitOne Shop →
               </Link>
             </div>
 
             <div className="rounded-[16px] border border-[#ebedf2] bg-[#f7f8fa] p-[20px]">
               <strong className="block text-[16px] font-bold text-black">
-                Weverse DM &amp; Fan Letters
+                IllitOne DM &amp; Fan Letters
               </strong>
               <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
                 Exchange 1:1 private messages and unlock premium decorated Fan
@@ -452,7 +452,7 @@ export function JellyPageClient() {
                 onClick={openDmHome}
                 className="mt-[14px] h-[36px] rounded-full bg-black px-[16px] text-[12px] font-bold text-white hover:bg-[#282828]"
               >
-                Open Weverse DM →
+                Open IllitOne DM →
               </button>
             </div>
           </section>

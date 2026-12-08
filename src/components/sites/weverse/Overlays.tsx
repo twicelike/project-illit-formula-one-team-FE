@@ -99,7 +99,7 @@ export function CookieConsentBar({
     >
       <div className="mx-auto flex min-h-[50px] w-full items-center justify-between gap-[16px] px-[50px] py-[8px] max-[900px]:flex-col max-[900px]:items-start max-[900px]:px-[16px] max-[900px]:py-[12px]">
         <p className="m-0 text-[13px] font-normal leading-[18px] text-[#e4e4e4]">
-          Please allow Weverse to collect cookies for a smooth experience with
+          Please allow IllitOne to collect cookies for a smooth experience with
           auto login!{" "}
           <Link href="/policies/cookie" className="text-[#e4e4e4] underline">
             (More)
@@ -187,7 +187,7 @@ export function CookieCustomizeModal({
           Consent to Collection of Cookies
         </h2>
         <p className="mb-0 mt-[14px] text-center text-[15px] leading-[23px] text-[#111111]">
-          Please allow Weverse to collect cookies for a better experience!
+          Please allow IllitOne to collect cookies for a better experience!
         </p>
 
         <div className="mt-[22px] flex items-center justify-between border-b border-[#ebedf2] pb-[14px]">
@@ -469,14 +469,14 @@ export function LoginPromptModal({
       return;
     }
 
-    onConfirmLogin(trimmedEmail.split("@")[0] || "Weverse Fan");
+    onConfirmLogin(trimmedEmail.split("@")[0] || "IllitOne Fan");
   };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Log in to Weverse"
+      aria-label="Log in to IllitOne"
       className="fixed inset-0 z-[160] flex items-center justify-center bg-black/50 px-[16px] py-[20px]"
       onClick={() => !submitting && onClose()}
     >
@@ -499,12 +499,12 @@ export function LoginPromptModal({
         </div>
         <h2 className="m-0 text-[18px] font-bold leading-[24px] text-black">
           {mode === "login"
-            ? "Weverse Account Sign In"
-            : "Create Your Weverse Account"}
+            ? "IllitOne Account Sign In"
+            : "Create Your IllitOne Account"}
         </h2>
         <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
           {mode === "login"
-            ? "Sign in with your Weverse account to join communities, publish posts, comment, and send fan letters."
+            ? "Sign in with your IllitOne account to join communities, publish posts, comment, and send fan letters."
             : "Register a new account to join artist communities and interact with idols."}
         </p>
 
@@ -722,7 +722,7 @@ export function LoginPromptModal({
                   ? "Signing in..."
                   : "Creating account..."
                 : mode === "login"
-                  ? "Sign In to Weverse"
+                  ? "Sign In to IllitOne"
                   : "Create Account"}
             </button>
             <button

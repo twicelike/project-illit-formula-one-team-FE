@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { OrderDetailClient } from "@/components/sites/weverse/OrderDetailClient";
 
 export const metadata: Metadata = {
-  title: "Order Detail - Weverse Shop",
-  description: "Track your Weverse Shop order status, shipment, and submit verified reviews.",
+  title: "Order Detail - IllitOne Shop",
+  description: "Track your IllitOne Shop order status, shipment, and submit verified reviews.",
 };
 
 export default async function ShopOrderDetailPage({

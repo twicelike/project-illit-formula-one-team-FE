@@ -773,7 +773,7 @@ export function CommunityPageClient({
         bio:
           staticMatch?.bio ||
           beArtist.bio ||
-          `Official ${artist.name} artist on Weverse.`,
+          `Official ${artist.name} artist on IllitOne.`,
         followersCount: beArtist.followersCount,
       };
     });
@@ -783,7 +783,7 @@ export function CommunityPageClient({
     (p: PostDto): CommunityPost & { bePost: PostDto } => ({
       id: `be-post-${p.id}`,
       type: p.artistPost ? "artist" : "fan",
-      authorName: p.author?.stageName || p.author?.name || "Weverse User",
+      authorName: p.author?.stageName || p.author?.name || "IllitOne User",
       authorAvatar:
         p.author?.avatar || artist.logoImage,
       verified: Boolean(p.author?.verified || p.artistPost),
@@ -1042,7 +1042,7 @@ export function CommunityPageClient({
     (l: FanLetterDto, idx: number): CommunityFanLetter & { beLetter: FanLetterDto } => ({
       id: `be-letter-${l.id}`,
       toName: l.recipient?.stageName || artist.name,
-      fromName: l.sender?.name || "Weverse Fan",
+      fromName: l.sender?.name || "IllitOne Fan",
       image:
         l.backgroundImage?.mediaUrl ||
         l.template?.imageUrl ||
@@ -1253,7 +1253,7 @@ export function CommunityPageClient({
         setNewPostText("");
         setNewPostMedia([]);
         setShowPostComposer(false);
-        showToast("Post published to Weverse!");
+        showToast("Post published to IllitOne!");
         if (newPostMedia.length > 0) {
           void loadCommunityDataFromBe();
         }
@@ -1828,7 +1828,7 @@ export function CommunityPageClient({
                   </div>
                   <span className="mt-[2px] block text-[11px] text-white/75">
                     {post.verified
-                      ? `Official ${artist.name} member on Weverse`
+                      ? `Official ${artist.name} member on IllitOne`
                       : `Active ${artist.name} community member`}
                   </span>
                 </div>
@@ -1871,7 +1871,7 @@ export function CommunityPageClient({
           </div>
         )}
 
-        {/* Special Weverse Highlight Badge when Artist replied or liked */}
+        {/* Special IllitOne Highlight Badge when Artist replied or liked */}
         {artistHighlight && (
           <div className="mt-[10px] inline-flex items-center gap-[6px] rounded-full bg-gradient-to-r from-[#dffafb] to-[#fce8ee] px-[11px] py-[4px] text-[11px] font-extrabold text-[#111111]">
             <SparkleIcon className="h-[12px] w-[12px] text-[#00b8c1]" />
@@ -2344,7 +2344,7 @@ export function CommunityPageClient({
             className="inline-flex h-[38px] items-center justify-center gap-[6px] rounded-full border border-[#00cbd5] bg-white text-[13px] font-bold text-[#00b8c1] transition-colors hover:bg-[#dffafb]/40"
           >
             <DmMessageIcon className="h-[15px] w-[15px]" />
-            <span>Weverse DM</span>
+            <span>IllitOne DM</span>
           </button>
         </div>
 
@@ -2539,7 +2539,7 @@ export function CommunityPageClient({
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-black no-underline transition-opacity hover:opacity-80"
           >
             <WeverseMarkSquareIcon className="h-[28px] w-[28px]" />
@@ -2556,7 +2556,7 @@ export function CommunityPageClient({
             onClick={() =>
               openDmArtistList(artist.hasDm ? artist.name : "Recommended")
             }
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-black hover:bg-black/[0.04]"
           >
             <DmMessageIcon className="h-[24px] w-[24px]" />
@@ -2585,7 +2585,7 @@ export function CommunityPageClient({
           </button>
           <Link
             href="/"
-            aria-label="Back to Weverse Home"
+            aria-label="Back to IllitOne Home"
             className="flex items-center text-white no-underline"
           >
             <WeverseMarkSquareIcon className="h-[24px] w-[24px] text-black/85" />
@@ -2604,7 +2604,7 @@ export function CommunityPageClient({
             onClick={() =>
               openDmArtistList(artist.hasDm ? artist.name : "Recommended")
             }
-            aria-label="Open Weverse DM"
+            aria-label="Open IllitOne DM"
             className="flex h-[36px] w-[36px] items-center justify-center rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)]"
           >
             <DmMessageIcon className="h-[22px] w-[22px]" />
@@ -4291,7 +4291,7 @@ export function CommunityPageClient({
                     href={`/shop?artist=${artist.slug}`}
                     className="rounded-full border border-black/15 px-[14px] py-[7px] text-[13px] font-bold text-black no-underline hover:bg-[#f7f8fa]"
                   >
-                    Open Full Weverse Shop →
+                    Open Full IllitOne Shop →
                   </Link>
                 </div>
 

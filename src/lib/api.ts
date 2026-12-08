@@ -1481,7 +1481,7 @@ function getDefaultSeededEvents(): EventDto[] {
       fandomId: 1,
       fandomName: "ILLIT",
       adminId: 1,
-      adminName: "Weverse Admin",
+      adminName: "IllitOne Admin",
       type: "FANSIGN",
       title: "[FANSIGN] ILLIT Global Fan Sign & Video Call Application",
       description:
@@ -1502,9 +1502,9 @@ function getDefaultSeededEvents(): EventDto[] {
       fandomId: 1,
       fandomName: "ILLIT",
       adminId: 1,
-      adminName: "Weverse Admin",
+      adminName: "IllitOne Admin",
       type: "CONCERT",
-      title: "[CONCERT] 2026 Weverse Global Stage — Member Presale Registration",
+      title: "[CONCERT] 2026 IllitOne Global Stage — Member Presale Registration",
       description:
         "Register your community membership to participate in the early ticket reservation round for the upcoming live stage.",
       applyStartTime: minusDays(3),
@@ -1523,7 +1523,7 @@ function getDefaultSeededEvents(): EventDto[] {
       fandomId: 1,
       fandomName: "ILLIT",
       adminId: 1,
-      adminName: "Weverse Admin",
+      adminName: "IllitOne Admin",
       type: "GIVEAWAY",
       title: "[GIVEAWAY] Official Polaroid & Signed Photocard Lucky Draw",
       description:
@@ -1633,7 +1633,7 @@ function getCurrentStoredUserSummary(): {
         if (parsedApp?.user && typeof parsedApp.user.id === "number") {
           return {
             id: parsedApp.user.id,
-            name: parsedApp.user.nickname || "Weverse Fan",
+            name: parsedApp.user.nickname || "IllitOne Fan",
             email: parsedApp.user.email || null,
             avatar: parsedApp.user.avatar || null,
             role: parsedApp.user.role || "FAN",
@@ -1652,7 +1652,7 @@ function getCurrentStoredUserSummary(): {
         if (u && typeof u.id === "number") {
           return {
             id: u.id,
-            name: u.name || "Weverse Fan",
+            name: u.name || "IllitOne Fan",
             email: u.email || null,
             avatar: u.avatar || null,
             role: u.role || "FAN",
@@ -1665,7 +1665,7 @@ function getCurrentStoredUserSummary(): {
   }
   return {
     id: 1,
-    name: "Weverse Member",
+    name: "IllitOne Member",
     email: "fan@weverse.local",
     avatar: null,
     role: "FAN",
@@ -1957,7 +1957,7 @@ export const eventApi = {
         fandomId: input.fandomId ?? null,
         fandomName: input.fandomName ?? null,
         adminId: 1,
-        adminName: "Weverse Admin",
+        adminName: "IllitOne Admin",
         type: (input.type || "NOTICE").toUpperCase(),
         title: input.title.trim(),
         description: input.description ?? null,
@@ -2004,7 +2004,7 @@ export const eventApi = {
         fandomId: input.fandomId ?? null,
         fandomName: input.fandomName ?? null,
         adminId: existing?.adminId ?? 1,
-        adminName: existing?.adminName ?? "Weverse Admin",
+        adminName: existing?.adminName ?? "IllitOne Admin",
         type: (input.type || existing?.type || "NOTICE").toUpperCase(),
         title: input.title.trim(),
         description: input.description ?? null,
@@ -2130,7 +2130,7 @@ export const eventApi = {
   },
 };
 
-// ==================== WEVERSE LIVE (LIVESTREAM + REALTIME CHAT + WEBRTC) ====================
+// ==================== ILLITONE LIVE (LIVESTREAM + REALTIME CHAT + WEBRTC) ====================
 
 export type LivestreamStatusType = "LIVE" | "SCHEDULED" | "ENDED" | string;
 export type LivestreamProviderType = "WEBCAM" | "MP4" | "YOUTUBE" | "HLS" | string;
@@ -2774,7 +2774,7 @@ export const livestreamApi = {
         id: Date.now(),
         livestreamId: liveId,
         userId: user.id,
-        authorName: user.name || "Weverse Fan",
+        authorName: user.name || "IllitOne Fan",
         authorAvatar: user.avatar ?? null,
         authorRole: user.role || "FAN",
         artistMessage: isArt,
@@ -3345,7 +3345,7 @@ export const notificationApi = {
   },
 };
 
-// ==================== 12. DIRECT MESSAGE (WEVERSE DM) API ====================
+// ==================== 12. DIRECT MESSAGE (ILLITONE DM) API ====================
 
 export type DmRoomType = "ARTIST_CHANNEL" | "DIRECT";
 export type DmMessageType = "TEXT" | "IMAGE";
