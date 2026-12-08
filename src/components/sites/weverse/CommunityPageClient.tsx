@@ -26,6 +26,11 @@ import {
   type StickerItemDto,
 } from "@/lib/api";
 import {
+  formatUsdCents,
+  shopCatalogApi,
+  type ProductSummaryDto,
+} from "@/lib/shopApi";
+import {
   type CommunityDetailBundle,
   type CommunityFanLetter,
   type CommunityMediaItem,
@@ -133,6 +138,7 @@ export function CommunityPageClient({
     addPostComment,
     userPosts,
     createFanPost,
+    addSkuToCart,
     addToCart,
     openDmArtistList,
     openLoginModal,
@@ -279,6 +285,8 @@ export function CommunityPageClient({
   );
   const [liveHeartCount, setLiveHeartCount] = useState(0);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [beShopProducts, setBeShopProducts] = useState<ProductSummaryDto[]>([]);
+  const [loadingShopProducts, setLoadingShopProducts] = useState(false);
 
   const resolvedFandomId = fandomDetail?.id ?? beSummary?.id ?? null;
 
@@ -294,6 +302,26 @@ export function CommunityPageClient({
     fandomDetail?.myNickname ??
     beSummary?.myNickname ??
     null;
+
+  useEffect(() => {
+    let active = true;
+    setLoadingShopProducts(true);
+    shopCatalogApi
+      .listProducts({ fandomSlug: artist.slug, size: 12 })
+      .then((res) => {
+        if (!active) return;
+        setBeShopProducts(res.items ?? res.content ?? []);
+      })
+      .catch(() => {
+        // Fallback seamlessly to static bundle.merch
+      })
+      .finally(() => {
+        if (active) setLoadingShopProducts(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [artist.slug]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -2895,61 +2923,139 @@ export function CommunityPageClient({
                 </div>
 
                 <div className="grid grid-cols-3 gap-[12px] max-[673px]:grid-cols-2">
-                  {bundle.merch.slice(0, 3).map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-col overflow-hidden rounded-[12px] border border-black/[0.05] bg-white"
-                    >
-                      <div className="aspect-square overflow-hidden bg-[#f7f8fa]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="flex flex-1 flex-col p-[10px]">
-                        <div className="mb-[6px] flex flex-wrap gap-[4px]">
-                          {item.badges.map((badge) => (
-                            <span
-                              key={badge}
-                              className={`inline-flex h-[16px] items-center rounded-[3px] px-[5px] text-[9px] font-bold ${
-                                badge === "EXCLUSIVE"
-                                  ? "bg-[#e9f8fa] text-[#009ba3]"
-                                  : badge === "PRE-ORDER"
-                                    ? "bg-[#edf3ff] text-[#4070f4]"
-                                    : "bg-[#fce8ee] text-[#d6335a]"
-                              }`}
-                            >
-                              {badge}
-                            </span>
-                          ))}
-                        </div>
-                        <strong className="line-clamp-2 text-[13px] font-semibold leading-[18px] text-black">
-                          {item.name}
-                        </strong>
-                        <span className="mt-[4px] text-[14px] font-extrabold text-black">
-                          ${item.priceUsd.toFixed(2)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            addToCart({
-                              id: item.id,
-                              name: item.name,
-                              artistName: item.artistName,
-                              priceUsd: item.priceUsd,
-                              image: item.image,
-                            })
-                          }
-                          className="mt-auto inline-flex h-[32px] w-full items-center justify-center gap-[5px] rounded-[8px] bg-[#f7f8fa] text-[12px] font-bold text-black transition-colors hover:bg-[#00cbd5] hover:text-white"
+                  {beShopProducts.length > 0
+                    ? beShopProducts.slice(0, 3).map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-col overflow-hidden rounded-[12px] border border-black/[0.05] bg-white"
                         >
-                          <ShoppingBagIcon className="h-[14px] w-[14px]" />
-                          <span>Add to Bag</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                          <Link
+                            href={`/shop/${item.slug}`}
+                            className="aspect-square overflow-hidden bg-[#f7f8fa]"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={
+                                item.thumbnailUrl ||
+                                "/sites/weverse/hero/slide-15.webp"
+                              }
+                              alt={item.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </Link>
+                          <div className="flex flex-1 flex-col p-[10px]">
+                            <div className="mb-[6px] flex flex-wrap gap-[4px]">
+                              {item.badges.slice(0, 2).map((badge) => (
+                                <span
+                                  key={badge}
+                                  className="inline-flex h-[16px] items-center rounded-[3px] bg-[#e9f8fa] px-[5px] text-[9px] font-bold text-[#009ba3]"
+                                >
+                                  {badge}
+                                </span>
+                              ))}
+                            </div>
+                            <Link
+                              href={`/shop/${item.slug}`}
+                              className="line-clamp-2 text-[13px] font-semibold leading-[18px] text-black no-underline hover:text-[#009ba3]"
+                            >
+                              {item.name}
+                            </Link>
+                            <span className="mt-[4px] text-[14px] font-extrabold text-black">
+                              {formatUsdCents(item.minSkuPrice ?? item.basePrice)}
+                            </span>
+                            {!item.inStock ? (
+                              <span className="mt-auto inline-flex h-[32px] w-full items-center justify-center rounded-[8px] bg-[#f2f4f8] text-[12px] font-bold text-[#8e8e8e]">
+                                Sold Out
+                              </span>
+                            ) : item.skuCount > 1 ? (
+                              <Link
+                                href={`/shop/${item.slug}`}
+                                className="mt-auto inline-flex h-[32px] w-full items-center justify-center rounded-[8px] bg-[#f7f8fa] text-[12px] font-bold text-black no-underline transition-colors hover:bg-[#00cbd5] hover:text-white"
+                              >
+                                Select Options
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (item.defaultSkuId) {
+                                    void addSkuToCart(item.defaultSkuId, 1, {
+                                      id: `sku-${item.defaultSkuId}`,
+                                      skuId: item.defaultSkuId,
+                                      productSlug: item.slug,
+                                      name: item.name,
+                                      artistName: item.fandomName || artist.name,
+                                      priceUsd: Number((item.basePrice / 100).toFixed(2)),
+                                      image:
+                                        item.thumbnailUrl ||
+                                        "/sites/weverse/hero/slide-15.webp",
+                                    });
+                                  }
+                                }}
+                                className="mt-auto inline-flex h-[32px] w-full items-center justify-center gap-[5px] rounded-[8px] bg-[#f7f8fa] text-[12px] font-bold text-black transition-colors hover:bg-[#00cbd5] hover:text-white"
+                              >
+                                <ShoppingBagIcon className="h-[14px] w-[14px]" />
+                                <span>Add to Bag</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    : bundle.merch.slice(0, 3).map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-col overflow-hidden rounded-[12px] border border-black/[0.05] bg-white"
+                        >
+                          <div className="aspect-square overflow-hidden bg-[#f7f8fa]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="flex flex-1 flex-col p-[10px]">
+                            <div className="mb-[6px] flex flex-wrap gap-[4px]">
+                              {item.badges.map((badge) => (
+                                <span
+                                  key={badge}
+                                  className={`inline-flex h-[16px] items-center rounded-[3px] px-[5px] text-[9px] font-bold ${
+                                    badge === "EXCLUSIVE"
+                                      ? "bg-[#e9f8fa] text-[#009ba3]"
+                                      : badge === "PRE-ORDER"
+                                        ? "bg-[#edf3ff] text-[#4070f4]"
+                                        : "bg-[#fce8ee] text-[#d6335a]"
+                                  }`}
+                                >
+                                  {badge}
+                                </span>
+                              ))}
+                            </div>
+                            <strong className="line-clamp-2 text-[13px] font-semibold leading-[18px] text-black">
+                              {item.name}
+                            </strong>
+                            <span className="mt-[4px] text-[14px] font-extrabold text-black">
+                              ${item.priceUsd.toFixed(2)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                addToCart({
+                                  id: item.id,
+                                  name: item.name,
+                                  artistName: item.artistName,
+                                  priceUsd: item.priceUsd,
+                                  image: item.image,
+                                })
+                              }
+                              className="mt-auto inline-flex h-[32px] w-full items-center justify-center gap-[5px] rounded-[8px] bg-[#f7f8fa] text-[12px] font-bold text-black transition-colors hover:bg-[#00cbd5] hover:text-white"
+                            >
+                              <ShoppingBagIcon className="h-[14px] w-[14px]" />
+                              <span>Add to Bag</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                 </div>
               </section>
 
@@ -4189,62 +4295,151 @@ export function CommunityPageClient({
                   </Link>
                 </div>
 
-                <div className="grid grid-cols-3 gap-[16px] max-[900px]:grid-cols-2 max-[520px]:grid-cols-1">
-                  {bundle.merch.map((item) => (
-                    <div
-                      key={item.id}
-                      className="wev-community-card flex flex-col overflow-hidden"
-                    >
-                      <div className="aspect-square overflow-hidden bg-[#f7f8fa]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="flex flex-1 flex-col p-[14px]">
-                        <div className="mb-[6px] flex flex-wrap gap-[4px]">
-                          {item.badges.map((badge) => (
-                            <span
-                              key={badge}
-                              className="inline-flex h-[18px] items-center rounded-[4px] bg-[#edf3ff] px-[6px] text-[10px] font-bold text-[#4070f4]"
-                            >
-                              {badge}
-                            </span>
-                          ))}
-                        </div>
-                        <strong className="text-[15px] font-bold leading-[20px] text-black">
-                          {item.name}
-                        </strong>
-                        <p className="mb-0 mt-[4px] line-clamp-2 text-[12px] leading-[17px] text-[#666666]">
-                          {item.description}
-                        </p>
-                        <div className="mt-auto flex items-center justify-between pt-[12px]">
-                          <span className="text-[16px] font-extrabold text-black">
-                            ${item.priceUsd.toFixed(2)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              addToCart({
-                                id: item.id,
-                                name: item.name,
-                                artistName: item.artistName,
-                                priceUsd: item.priceUsd,
-                                image: item.image,
-                              })
-                            }
-                            className="inline-flex h-[34px] items-center gap-[6px] rounded-full bg-black px-[14px] text-[12px] font-bold text-white hover:bg-[#00cbd5]"
+                {loadingShopProducts ? (
+                  <p className="text-[13px] text-[#8e8e8e]">Loading merchandise...</p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-[16px] max-[900px]:grid-cols-2 max-[520px]:grid-cols-1">
+                    {beShopProducts.length > 0
+                      ? beShopProducts.map((item) => (
+                          <div
+                            key={item.id}
+                            className="wev-community-card flex flex-col overflow-hidden"
                           >
-                            <ShoppingBagIcon className="h-[14px] w-[14px]" />
-                            <span>Add to Bag</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                            <Link
+                              href={`/shop/${item.slug}`}
+                              className="aspect-square overflow-hidden bg-[#f7f8fa]"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={
+                                  item.thumbnailUrl ||
+                                  "/sites/weverse/hero/slide-15.webp"
+                                }
+                                alt={item.name}
+                                className="h-full w-full object-cover"
+                              />
+                            </Link>
+                            <div className="flex flex-1 flex-col p-[14px]">
+                              <div className="mb-[6px] flex flex-wrap gap-[4px]">
+                                {item.badges.slice(0, 2).map((badge) => (
+                                  <span
+                                    key={badge}
+                                    className="inline-flex h-[18px] items-center rounded-[4px] bg-[#edf3ff] px-[6px] text-[10px] font-bold text-[#4070f4]"
+                                  >
+                                    {badge}
+                                  </span>
+                                ))}
+                              </div>
+                              <Link
+                                href={`/shop/${item.slug}`}
+                                className="text-[15px] font-bold leading-[20px] text-black no-underline hover:text-[#009ba3]"
+                              >
+                                {item.name}
+                              </Link>
+                              <div className="mt-auto flex items-center justify-between pt-[12px]">
+                                <span className="text-[16px] font-extrabold text-black">
+                                  {formatUsdCents(
+                                    item.minSkuPrice ?? item.basePrice
+                                  )}
+                                </span>
+                                {!item.inStock ? (
+                                  <span className="rounded-full bg-[#f2f4f8] px-[12px] py-[6px] text-[12px] font-bold text-[#8e8e8e]">
+                                    Sold Out
+                                  </span>
+                                ) : item.skuCount > 1 ? (
+                                  <Link
+                                    href={`/shop/${item.slug}`}
+                                    className="inline-flex h-[34px] items-center rounded-full bg-black px-[14px] text-[12px] font-bold text-white no-underline hover:bg-[#00cbd5]"
+                                  >
+                                    Select Options
+                                  </Link>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (item.defaultSkuId) {
+                                        void addSkuToCart(item.defaultSkuId, 1, {
+                                          id: `sku-${item.defaultSkuId}`,
+                                          skuId: item.defaultSkuId,
+                                          productSlug: item.slug,
+                                          name: item.name,
+                                          artistName:
+                                            item.fandomName || artist.name,
+                                          priceUsd: Number(
+                                            (item.basePrice / 100).toFixed(2)
+                                          ),
+                                          image:
+                                            item.thumbnailUrl ||
+                                            "/sites/weverse/hero/slide-15.webp",
+                                        });
+                                      }
+                                    }}
+                                    className="inline-flex h-[34px] items-center gap-[6px] rounded-full bg-black px-[14px] text-[12px] font-bold text-white hover:bg-[#00cbd5]"
+                                  >
+                                    <ShoppingBagIcon className="h-[14px] w-[14px]" />
+                                    <span>Add to Bag</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      : bundle.merch.map((item) => (
+                          <div
+                            key={item.id}
+                            className="wev-community-card flex flex-col overflow-hidden"
+                          >
+                            <div className="aspect-square overflow-hidden bg-[#f7f8fa]">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                            <div className="flex flex-1 flex-col p-[14px]">
+                              <div className="mb-[6px] flex flex-wrap gap-[4px]">
+                                {item.badges.map((badge) => (
+                                  <span
+                                    key={badge}
+                                    className="inline-flex h-[18px] items-center rounded-[4px] bg-[#edf3ff] px-[6px] text-[10px] font-bold text-[#4070f4]"
+                                  >
+                                    {badge}
+                                  </span>
+                                ))}
+                              </div>
+                              <strong className="text-[15px] font-bold leading-[20px] text-black">
+                                {item.name}
+                              </strong>
+                              <p className="mb-0 mt-[4px] line-clamp-2 text-[12px] leading-[17px] text-[#666666]">
+                                {item.description}
+                              </p>
+                              <div className="mt-auto flex items-center justify-between pt-[12px]">
+                                <span className="text-[16px] font-extrabold text-black">
+                                  ${item.priceUsd.toFixed(2)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    addToCart({
+                                      id: item.id,
+                                      name: item.name,
+                                      artistName: item.artistName,
+                                      priceUsd: item.priceUsd,
+                                      image: item.image,
+                                    })
+                                  }
+                                  className="inline-flex h-[34px] items-center gap-[6px] rounded-full bg-black px-[14px] text-[12px] font-bold text-white hover:bg-[#00cbd5]"
+                                >
+                                  <ShoppingBagIcon className="h-[14px] w-[14px]" />
+                                  <span>Add to Bag</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                  </div>
+                )}
               </div>
             )}
           </main>

@@ -135,11 +135,10 @@ export function NotificationBellButton({
         onClick={handleToggle}
         aria-label="Notifications"
         aria-expanded={open}
-        className={`relative flex items-center justify-center transition-colors ${
-          variant === "dark"
-            ? "h-[36px] w-[36px] rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] hover:bg-white/15"
-            : "h-[40px] w-[40px] rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
-        }`}
+        className={`relative flex items-center justify-center transition-colors ${variant === "dark"
+          ? "h-[36px] w-[36px] rounded-full text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.45)] hover:bg-white/15"
+          : "h-[40px] w-[40px] rounded-[8px] bg-transparent text-black hover:bg-black/[0.04]"
+          }`}
       >
         <BellIcon
           className={variant === "dark" ? "h-[22px] w-[22px]" : "h-[24px] w-[24px]"}
@@ -195,22 +194,20 @@ export function NotificationBellButton({
             <button
               type="button"
               onClick={() => setFilterMode("all")}
-              className={`rounded-full px-[12px] py-[4px] text-[12px] font-bold transition-colors ${
-                filterMode === "all"
-                  ? "bg-[#111111] text-white"
-                  : "bg-white text-[#666666] hover:bg-black/[0.05]"
-              }`}
+              className={`rounded-full px-[12px] py-[4px] text-[12px] font-bold transition-colors ${filterMode === "all"
+                ? "bg-[#111111] text-white"
+                : "bg-white text-[#666666] hover:bg-black/[0.05]"
+                }`}
             >
               All
             </button>
             <button
               type="button"
               onClick={() => setFilterMode("unread")}
-              className={`rounded-full px-[12px] py-[4px] text-[12px] font-bold transition-colors ${
-                filterMode === "unread"
-                  ? "bg-[#111111] text-white"
-                  : "bg-white text-[#666666] hover:bg-black/[0.05]"
-              }`}
+              className={`rounded-full px-[12px] py-[4px] text-[12px] font-bold transition-colors ${filterMode === "unread"
+                ? "bg-[#111111] text-white"
+                : "bg-white text-[#666666] hover:bg-black/[0.05]"
+                }`}
             >
               Unread ({unreadNotificationCount})
             </button>
@@ -245,13 +242,12 @@ export function NotificationBellButton({
                 return (
                   <div
                     key={item.id}
-                    className={`group relative flex items-start gap-[10px] px-[14px] py-[11px] transition-colors ${
-                      !isRead
+                    className={`group relative flex items-start gap-[10px] px-[14px] py-[11px] transition-colors ${!isRead
                         ? isArtistActor
                           ? "bg-[#eefcfd] hover:bg-[#e1f9fb]"
                           : "bg-[#f5fbfd] hover:bg-[#ebf7fb]"
                         : "bg-white hover:bg-[#f7f8fa]"
-                    }`}
+                      }`}
                   >
                     <Link
                       href={href}
@@ -284,9 +280,8 @@ export function NotificationBellButton({
                         />
                       ) : (
                         <span
-                          className={`flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold text-white ${
-                            isArtistActor ? "bg-[#00b8c1]" : "bg-[#1d2b44]"
-                          }`}
+                          className={`flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold text-white ${isArtistActor ? "bg-[#00b8c1]" : "bg-[#1d2b44]"
+                            }`}
                         >
                           {initial}
                         </span>

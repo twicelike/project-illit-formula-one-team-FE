@@ -33,6 +33,7 @@ import {
   WeverseWordmarkIcon,
 } from "./icons";
 import { AdminAuditLogTab } from "./AdminAuditLogTab";
+import { AdminShopTab } from "./AdminShopTab";
 import { getDevQuickLoginPassword, isDevQuickLoginEnabled } from "./dev-test-accounts";
 import { NotificationBellButton } from "./NotificationBellButton";
 import { SearchCommunitiesDrawer } from "./SearchCommunitiesDrawer";
@@ -46,6 +47,7 @@ type AdminMainTab =
   | "companies"
   | "templates"
   | "events"
+  | "shop"
   | "moderation"
   | "audit-logs";
 
@@ -1263,6 +1265,10 @@ export function AdminConsoleClient() {
                     {
                       id: "events",
                       label: `Events & Ticket Lottery (${adminEvents.length})`,
+                    },
+                    {
+                      id: "shop",
+                      label: `Weverse Shop`,
                     },
                     {
                       id: "moderation",
@@ -3269,6 +3275,13 @@ export function AdminConsoleClient() {
                   </section>
                 )}
               </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 5B: WEVERSE SHOP ADMIN                                        */}
+            {/* ================================================================= */}
+            {activeTab === "shop" && (
+              <AdminShopTab fandoms={fandoms} onShowToast={showToast} />
             )}
 
             {/* ================================================================= */}

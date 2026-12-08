@@ -429,13 +429,13 @@ export function WeverseLiveSection({
 
         const stream = useScreenShare
           ? await navigator.mediaDevices.getDisplayMedia({
-              video: true,
-              audio: true,
-            })
+            video: true,
+            audio: true,
+          })
           : await navigator.mediaDevices.getUserMedia({
-              video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-              audio: true,
-            });
+            video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: true,
+          });
 
         localMediaStreamRef.current = stream;
         if (targetLiveId != null) {
@@ -545,8 +545,8 @@ export function WeverseLiveSection({
 
         const effectiveDetail: LivestreamDto = createdObjUrl &&
           detail.status?.toUpperCase() === "ENDED"
-            ? { ...detail, playbackUrl: createdObjUrl, provider: "MP4" }
-            : detail;
+          ? { ...detail, playbackUrl: createdObjUrl, provider: "MP4" }
+          : detail;
 
         setActiveLive((prev) =>
           prev && prev.id === liveId ? effectiveDetail : prev
@@ -611,260 +611,260 @@ export function WeverseLiveSection({
         });
 
         es.addEventListener("CHAT_MESSAGE", (ev) => {
-        try {
-          const msg = JSON.parse(
-            (ev as MessageEvent).data
-          ) as LivestreamMessageDto;
-          setChatMessages((prev) => {
-            if (prev.some((x) => x.id === msg.id)) return prev;
-            return [...prev, msg];
-          });
-          if (msg.pinned) {
-            setPinnedMessage(msg);
+          try {
+            const msg = JSON.parse(
+              (ev as MessageEvent).data
+            ) as LivestreamMessageDto;
+            setChatMessages((prev) => {
+              if (prev.some((x) => x.id === msg.id)) return prev;
+              return [...prev, msg];
+            });
+            if (msg.pinned) {
+              setPinnedMessage(msg);
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
-        }
-      });
+        });
 
-      es.addEventListener("MESSAGE_PINNED", (ev) => {
-        try {
-          const msg = JSON.parse(
-            (ev as MessageEvent).data
-          ) as LivestreamMessageDto;
-          setPinnedMessage(msg);
-        } catch {
-          // ignore
-        }
-      });
+        es.addEventListener("MESSAGE_PINNED", (ev) => {
+          try {
+            const msg = JSON.parse(
+              (ev as MessageEvent).data
+            ) as LivestreamMessageDto;
+            setPinnedMessage(msg);
+          } catch {
+            // ignore
+          }
+        });
 
-      es.addEventListener("MESSAGE_DELETED", (ev) => {
-        try {
-          const data = JSON.parse((ev as MessageEvent).data) as {
-            messageId: number;
-          };
-          setChatMessages((prev) =>
-            prev.filter((m) => m.id !== data.messageId)
-          );
-        } catch {
-          // ignore
-        }
-      });
+        es.addEventListener("MESSAGE_DELETED", (ev) => {
+          try {
+            const data = JSON.parse((ev as MessageEvent).data) as {
+              messageId: number;
+            };
+            setChatMessages((prev) =>
+              prev.filter((m) => m.id !== data.messageId)
+            );
+          } catch {
+            // ignore
+          }
+        });
 
-      es.addEventListener("HEART_BURST", (ev) => {
-        try {
-          const data = JSON.parse((ev as MessageEvent).data) as {
-            addedHearts: number;
-            totalHearts: number;
-            activeViewers?: number;
-          };
-          spawnFloatingHearts(Math.min(4, data.addedHearts || 1));
-          setActiveLive((prev) =>
-            prev && prev.id === liveId
-              ? {
+        es.addEventListener("HEART_BURST", (ev) => {
+          try {
+            const data = JSON.parse((ev as MessageEvent).data) as {
+              addedHearts: number;
+              totalHearts: number;
+              activeViewers?: number;
+            };
+            spawnFloatingHearts(Math.min(4, data.addedHearts || 1));
+            setActiveLive((prev) =>
+              prev && prev.id === liveId
+                ? {
                   ...prev,
                   totalHearts: Math.max(prev.totalHearts, data.totalHearts),
                 }
-              : prev
-          );
-          setLivestreams((prev) =>
-            prev.map((item) =>
-              item.id === liveId
-                ? {
+                : prev
+            );
+            setLivestreams((prev) =>
+              prev.map((item) =>
+                item.id === liveId
+                  ? {
                     ...item,
                     totalHearts: Math.max(item.totalHearts, data.totalHearts),
                   }
-                : item
-            )
-          );
-        } catch {
-          // ignore
-        }
-      });
+                  : item
+              )
+            );
+          } catch {
+            // ignore
+          }
+        });
 
-      es.addEventListener("VIEWER_COUNT", (ev) => {
-        try {
-          const data = JSON.parse((ev as MessageEvent).data) as {
-            activeViewers: number;
-          };
-          setActiveLive((prev) =>
-            prev && prev.id === liveId
-              ? {
+        es.addEventListener("VIEWER_COUNT", (ev) => {
+          try {
+            const data = JSON.parse((ev as MessageEvent).data) as {
+              activeViewers: number;
+            };
+            setActiveLive((prev) =>
+              prev && prev.id === liveId
+                ? {
                   ...prev,
                   activeViewers: Math.max(
                     prev.activeViewers,
                     data.activeViewers
                   ),
                 }
-              : prev
-          );
-        } catch {
-          // ignore
-        }
-      });
+                : prev
+            );
+          } catch {
+            // ignore
+          }
+        });
 
-      es.addEventListener("STATUS_CHANGED", (ev) => {
-        try {
-          const updated = JSON.parse(
-            (ev as MessageEvent).data
-          ) as LivestreamDto;
-          setActiveLive((prev) =>
-            prev && prev.id === liveId ? updated : prev
-          );
-          setLivestreams((prev) =>
-            prev.map((item) => (item.id === liveId ? updated : item))
-          );
-        } catch {
-          // ignore
-        }
-      });
+        es.addEventListener("STATUS_CHANGED", (ev) => {
+          try {
+            const updated = JSON.parse(
+              (ev as MessageEvent).data
+            ) as LivestreamDto;
+            setActiveLive((prev) =>
+              prev && prev.id === liveId ? updated : prev
+            );
+            setLivestreams((prev) =>
+              prev.map((item) => (item.id === liveId ? updated : item))
+            );
+          } catch {
+            // ignore
+          }
+        });
 
-      es.addEventListener("BROADCAST_UPDATED", (ev) => {
-        try {
-          const updated = JSON.parse(
-            (ev as MessageEvent).data
-          ) as LivestreamDto;
-          setActiveLive((prev) =>
-            prev && prev.id === liveId ? updated : prev
-          );
-          setLivestreams((prev) => {
-            const exists = prev.some((item) => item.id === liveId);
-            if (!isArtistOrAdmin && updated.visibility?.toUpperCase() === "HIDDEN") {
-              return prev.filter((item) => item.id !== liveId);
-            }
-            if (!exists) return [updated, ...prev];
-            return prev.map((item) => (item.id === liveId ? updated : item));
-          });
-        } catch {
-          // ignore
-        }
-      });
-
-      es.addEventListener("MESSAGE_UNPINNED", () => {
-        setPinnedMessage(null);
-        setChatMessages((prev) => prev.map((m) => ({ ...m, pinned: false })));
-      });
-
-      es.addEventListener("BROADCAST_DELETED", () => {
-        setLivestreams((prev) => prev.filter((item) => item.id !== liveId));
-        setActiveLive((prev) => (prev && prev.id === liveId ? null : prev));
-        onShowToast("This livestream broadcast was removed.");
-      });
-
-      // WebRTC P2P Signaling for real Webcam/Screen streaming across browser tabs
-      es.addEventListener("WEBRTC_SIGNAL", async (ev) => {
-        try {
-          const sig = JSON.parse((ev as MessageEvent).data) as {
-            type: string;
-            senderId: string;
-            targetId?: string;
-            payload?: Record<string, unknown>;
-          };
-          if (sig.senderId === clientIdRef.current) return;
-
-          // Broadcaster receives VIEWER_JOIN -> creates RTCPeerConnection & sends OFFER
-          if (
-            sig.type === "VIEWER_JOIN" &&
-            localMediaStreamRef.current &&
-            typeof RTCPeerConnection !== "undefined"
-          ) {
-            const viewerId = sig.senderId;
-            const pc = new RTCPeerConnection({
-              iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-            });
-            peerConnectionsRef.current.set(viewerId, pc);
-
-            localMediaStreamRef.current.getTracks().forEach((track) => {
-              if (localMediaStreamRef.current) {
-                pc.addTrack(track, localMediaStreamRef.current);
+        es.addEventListener("BROADCAST_UPDATED", (ev) => {
+          try {
+            const updated = JSON.parse(
+              (ev as MessageEvent).data
+            ) as LivestreamDto;
+            setActiveLive((prev) =>
+              prev && prev.id === liveId ? updated : prev
+            );
+            setLivestreams((prev) => {
+              const exists = prev.some((item) => item.id === liveId);
+              if (!isArtistOrAdmin && updated.visibility?.toUpperCase() === "HIDDEN") {
+                return prev.filter((item) => item.id !== liveId);
               }
+              if (!exists) return [updated, ...prev];
+              return prev.map((item) => (item.id === liveId ? updated : item));
             });
+          } catch {
+            // ignore
+          }
+        });
 
-            pc.onicecandidate = (iceEv) => {
-              if (iceEv.candidate && getStoredTokens()?.accessToken) {
-                void livestreamApi.relaySignal(liveId, {
-                  type: "ICE_CANDIDATE",
-                  senderId: clientIdRef.current,
-                  targetId: viewerId,
-                  payload: { candidate: iceEv.candidate.toJSON() },
-                });
-              }
+        es.addEventListener("MESSAGE_UNPINNED", () => {
+          setPinnedMessage(null);
+          setChatMessages((prev) => prev.map((m) => ({ ...m, pinned: false })));
+        });
+
+        es.addEventListener("BROADCAST_DELETED", () => {
+          setLivestreams((prev) => prev.filter((item) => item.id !== liveId));
+          setActiveLive((prev) => (prev && prev.id === liveId ? null : prev));
+          onShowToast("This livestream broadcast was removed.");
+        });
+
+        // WebRTC P2P Signaling for real Webcam/Screen streaming across browser tabs
+        es.addEventListener("WEBRTC_SIGNAL", async (ev) => {
+          try {
+            const sig = JSON.parse((ev as MessageEvent).data) as {
+              type: string;
+              senderId: string;
+              targetId?: string;
+              payload?: Record<string, unknown>;
             };
+            if (sig.senderId === clientIdRef.current) return;
 
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            if (getStoredTokens()?.accessToken) {
-              await livestreamApi.relaySignal(liveId, {
-                type: "OFFER",
-                senderId: clientIdRef.current,
-                targetId: viewerId,
-                payload: { sdp: offer },
+            // Broadcaster receives VIEWER_JOIN -> creates RTCPeerConnection & sends OFFER
+            if (
+              sig.type === "VIEWER_JOIN" &&
+              localMediaStreamRef.current &&
+              typeof RTCPeerConnection !== "undefined"
+            ) {
+              const viewerId = sig.senderId;
+              const pc = new RTCPeerConnection({
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
               });
-            }
-          } else if (
-            sig.type === "OFFER" &&
-            !localMediaStreamRef.current &&
-            typeof RTCPeerConnection !== "undefined"
-          ) {
-            // Viewer receives OFFER from broadcaster -> creates ANSWER
-            const broadcasterId = sig.senderId;
-            const pc = new RTCPeerConnection({
-              iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-            });
-            peerConnectionsRef.current.set(broadcasterId, pc);
+              peerConnectionsRef.current.set(viewerId, pc);
 
-            pc.ontrack = (trackEv) => {
-              const [remoteStream] = trackEv.streams;
-              if (remoteStream && remoteWebRtcVideoRef.current) {
-                remoteWebRtcVideoRef.current.srcObject = remoteStream;
-                setHasRemoteWebRtcStream(true);
-              }
-            };
+              localMediaStreamRef.current.getTracks().forEach((track) => {
+                if (localMediaStreamRef.current) {
+                  pc.addTrack(track, localMediaStreamRef.current);
+                }
+              });
 
-            pc.onicecandidate = (iceEv) => {
-              if (iceEv.candidate && getStoredTokens()?.accessToken) {
-                void livestreamApi.relaySignal(liveId, {
-                  type: "ICE_CANDIDATE",
-                  senderId: clientIdRef.current,
-                  targetId: broadcasterId,
-                  payload: { candidate: iceEv.candidate.toJSON() },
-                });
-              }
-            };
+              pc.onicecandidate = (iceEv) => {
+                if (iceEv.candidate && getStoredTokens()?.accessToken) {
+                  void livestreamApi.relaySignal(liveId, {
+                    type: "ICE_CANDIDATE",
+                    senderId: clientIdRef.current,
+                    targetId: viewerId,
+                    payload: { candidate: iceEv.candidate.toJSON() },
+                  });
+                }
+              };
 
-            const sdpOffer = sig.payload?.sdp as RTCSessionDescriptionInit;
-            if (sdpOffer) {
-              await pc.setRemoteDescription(new RTCSessionDescription(sdpOffer));
-              const answer = await pc.createAnswer();
-              await pc.setLocalDescription(answer);
+              const offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
               if (getStoredTokens()?.accessToken) {
                 await livestreamApi.relaySignal(liveId, {
-                  type: "ANSWER",
+                  type: "OFFER",
                   senderId: clientIdRef.current,
-                  targetId: broadcasterId,
-                  payload: { sdp: answer },
+                  targetId: viewerId,
+                  payload: { sdp: offer },
                 });
               }
+            } else if (
+              sig.type === "OFFER" &&
+              !localMediaStreamRef.current &&
+              typeof RTCPeerConnection !== "undefined"
+            ) {
+              // Viewer receives OFFER from broadcaster -> creates ANSWER
+              const broadcasterId = sig.senderId;
+              const pc = new RTCPeerConnection({
+                iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+              });
+              peerConnectionsRef.current.set(broadcasterId, pc);
+
+              pc.ontrack = (trackEv) => {
+                const [remoteStream] = trackEv.streams;
+                if (remoteStream && remoteWebRtcVideoRef.current) {
+                  remoteWebRtcVideoRef.current.srcObject = remoteStream;
+                  setHasRemoteWebRtcStream(true);
+                }
+              };
+
+              pc.onicecandidate = (iceEv) => {
+                if (iceEv.candidate && getStoredTokens()?.accessToken) {
+                  void livestreamApi.relaySignal(liveId, {
+                    type: "ICE_CANDIDATE",
+                    senderId: clientIdRef.current,
+                    targetId: broadcasterId,
+                    payload: { candidate: iceEv.candidate.toJSON() },
+                  });
+                }
+              };
+
+              const sdpOffer = sig.payload?.sdp as RTCSessionDescriptionInit;
+              if (sdpOffer) {
+                await pc.setRemoteDescription(new RTCSessionDescription(sdpOffer));
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription(answer);
+                if (getStoredTokens()?.accessToken) {
+                  await livestreamApi.relaySignal(liveId, {
+                    type: "ANSWER",
+                    senderId: clientIdRef.current,
+                    targetId: broadcasterId,
+                    payload: { sdp: answer },
+                  });
+                }
+              }
+            } else if (sig.type === "ANSWER") {
+              const pc = peerConnectionsRef.current.get(sig.senderId);
+              const sdpAnswer = sig.payload?.sdp as RTCSessionDescriptionInit;
+              if (pc && sdpAnswer) {
+                await pc.setRemoteDescription(
+                  new RTCSessionDescription(sdpAnswer)
+                );
+              }
+            } else if (sig.type === "ICE_CANDIDATE") {
+              const pc = peerConnectionsRef.current.get(sig.senderId);
+              const cand = sig.payload?.candidate as RTCIceCandidateInit;
+              if (pc && cand) {
+                await pc.addIceCandidate(new RTCIceCandidate(cand));
+              }
             }
-          } else if (sig.type === "ANSWER") {
-            const pc = peerConnectionsRef.current.get(sig.senderId);
-            const sdpAnswer = sig.payload?.sdp as RTCSessionDescriptionInit;
-            if (pc && sdpAnswer) {
-              await pc.setRemoteDescription(
-                new RTCSessionDescription(sdpAnswer)
-              );
-            }
-          } else if (sig.type === "ICE_CANDIDATE") {
-            const pc = peerConnectionsRef.current.get(sig.senderId);
-            const cand = sig.payload?.candidate as RTCIceCandidateInit;
-            if (pc && cand) {
-              await pc.addIceCandidate(new RTCIceCandidate(cand));
-            }
+          } catch {
+            // ignore WebRTC handshake errors
           }
-        } catch {
-          // ignore WebRTC handshake errors
-        }
-      });
+        });
       } catch {
         // SSE fallback
       }
@@ -933,9 +933,9 @@ export function WeverseLiveSection({
         setActiveLive((prev) =>
           prev && prev.id === liveId
             ? {
-                ...prev,
-                totalHearts: Math.max(prev.totalHearts, res.totalHearts),
-              }
+              ...prev,
+              totalHearts: Math.max(prev.totalHearts, res.totalHearts),
+            }
             : prev
         );
       } catch {
@@ -1569,9 +1569,8 @@ export function WeverseLiveSection({
               <div className="relative z-10 flex flex-wrap items-center justify-between gap-[8px]">
                 <div className="flex flex-wrap items-center gap-[8px]">
                   <span
-                    className={`inline-flex items-center gap-[6px] rounded-[8px] px-[12px] py-[5px] text-[11px] font-extrabold tracking-wide text-white shadow-sm ${
-                      spotlightIsReplay ? "bg-[#008b94]" : "bg-[#fe5b58]"
-                    }`}
+                    className={`inline-flex items-center gap-[6px] rounded-[8px] px-[12px] py-[5px] text-[11px] font-extrabold tracking-wide text-white shadow-sm ${spotlightIsReplay ? "bg-[#008b94]" : "bg-[#fe5b58]"
+                      }`}
                   >
                     {!spotlightIsReplay && (
                       <span className="h-[7px] w-[7px] animate-ping rounded-full bg-white" />
@@ -1693,22 +1692,20 @@ export function WeverseLiveSection({
           <button
             type="button"
             onClick={() => setStatusFilter("ALL")}
-            className={`rounded-full px-[16px] py-[8px] text-[13px] font-extrabold transition-colors ${
-              statusFilter === "ALL"
-                ? "bg-[#111111] text-white"
-                : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
-            }`}
+            className={`rounded-full px-[16px] py-[8px] text-[13px] font-extrabold transition-colors ${statusFilter === "ALL"
+              ? "bg-[#111111] text-white"
+              : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
+              }`}
           >
             All Broadcasts ({livestreams.length})
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter("LIVE")}
-            className={`inline-flex items-center gap-[6px] rounded-full px-[16px] py-[8px] text-[13px] font-extrabold transition-colors ${
-              statusFilter === "LIVE"
-                ? "bg-[#fe5b58] text-white"
-                : "bg-[#fff0f0] text-[#fe5b58] hover:bg-[#ffe0e0]"
-            }`}
+            className={`inline-flex items-center gap-[6px] rounded-full px-[16px] py-[8px] text-[13px] font-extrabold transition-colors ${statusFilter === "LIVE"
+              ? "bg-[#fe5b58] text-white"
+              : "bg-[#fff0f0] text-[#fe5b58] hover:bg-[#ffe0e0]"
+              }`}
           >
             <span className="h-[7px] w-[7px] rounded-full bg-current" />
             <span>LIVE Now ({onAirStreams.length})</span>
@@ -1716,22 +1713,20 @@ export function WeverseLiveSection({
           <button
             type="button"
             onClick={() => setStatusFilter("SCHEDULED")}
-            className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${
-              statusFilter === "SCHEDULED"
-                ? "bg-[#7c3aed] text-white"
-                : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
-            }`}
+            className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${statusFilter === "SCHEDULED"
+              ? "bg-[#7c3aed] text-white"
+              : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
+              }`}
           >
             Scheduled / Upcoming ({scheduledStreams.length})
           </button>
           <button
             type="button"
             onClick={() => setStatusFilter("ENDED")}
-            className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${
-              statusFilter === "ENDED"
-                ? "bg-[#111111] text-white"
-                : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
-            }`}
+            className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${statusFilter === "ENDED"
+              ? "bg-[#111111] text-white"
+              : "bg-[#f2f4f8] text-[#334155] hover:bg-[#e4e7ee]"
+              }`}
           >
             LIVE Replays · VOD ({replayStreams.length})
           </button>
@@ -1739,11 +1734,10 @@ export function WeverseLiveSection({
             <button
               type="button"
               onClick={() => setStatusFilter("HIDDEN")}
-              className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${
-                statusFilter === "HIDDEN"
-                  ? "bg-[#475569] text-white"
-                  : "bg-[#f1f5f9] text-[#475569] hover:bg-[#e2e8f0]"
-              }`}
+              className={`rounded-full px-[16px] py-[8px] text-[13px] font-bold transition-colors ${statusFilter === "HIDDEN"
+                ? "bg-[#475569] text-white"
+                : "bg-[#f1f5f9] text-[#475569] hover:bg-[#e2e8f0]"
+                }`}
             >
               Hidden ({hiddenStreams.length})
             </button>
@@ -1820,13 +1814,12 @@ export function WeverseLiveSection({
                   <div className="absolute left-[12px] right-[12px] top-[12px] flex flex-wrap items-center justify-between gap-[6px]">
                     <div className="flex flex-wrap items-center gap-[5px]">
                       <span
-                        className={`rounded-[6px] px-[10px] py-[4px] text-[10px] font-extrabold text-white ${
-                          isLive
-                            ? "bg-[#fe5b58]"
-                            : isScheduled
-                              ? "bg-[#7c3aed]"
-                              : "bg-black/85"
-                        }`}
+                        className={`rounded-[6px] px-[10px] py-[4px] text-[10px] font-extrabold text-white ${isLive
+                          ? "bg-[#fe5b58]"
+                          : isScheduled
+                            ? "bg-[#7c3aed]"
+                            : "bg-black/85"
+                          }`}
                       >
                         {isLive
                           ? "LIVE ON AIR"
@@ -1836,10 +1829,10 @@ export function WeverseLiveSection({
                       </span>
                       {(item.visibility || "PUBLIC").toUpperCase() ===
                         "HIDDEN" && (
-                        <span className="rounded-[6px] bg-[#475569]/95 px-[8px] py-[4px] text-[10px] font-extrabold text-white">
-                          HIDDEN
-                        </span>
-                      )}
+                          <span className="rounded-[6px] bg-[#475569]/95 px-[8px] py-[4px] text-[10px] font-extrabold text-white">
+                            HIDDEN
+                          </span>
+                        )}
                       {item.isFeatured && (
                         <span className="rounded-[6px] bg-[#008b94]/95 px-[8px] py-[4px] text-[10px] font-extrabold text-white">
                           FEATURED
@@ -1894,13 +1887,13 @@ export function WeverseLiveSection({
                     <span className="block text-[12px] font-semibold text-[#008b94]">
                       {isScheduled
                         ? `${formatCompactCount(item.peakViewers)} waiting · ${formatCompactCount(
-                            item.totalHearts
-                          )} hearts`
+                          item.totalHearts
+                        )} hearts`
                         : `${formatCompactCount(item.peakViewers)} views · ${formatCompactCount(
-                            item.totalHearts
-                          )} hearts · ${formatRelativeTime(
-                            item.startedAt || item.createdAt
-                          )}`}
+                          item.totalHearts
+                        )} hearts · ${formatRelativeTime(
+                          item.startedAt || item.createdAt
+                        )}`}
                     </span>
                   </div>
 
@@ -1921,11 +1914,10 @@ export function WeverseLiveSection({
                                 : `We'll notify you when "${item.title}" goes LIVE!`
                             );
                           }}
-                          className={`rounded-full px-[14px] py-[8px] text-[12px] font-extrabold transition-colors ${
-                            isReminded
-                              ? "bg-[#dffafb] text-[#008b94]"
-                              : "bg-[#f2f4f8] text-[#111111] hover:bg-[#e4e7ee]"
-                          }`}
+                          className={`rounded-full px-[14px] py-[8px] text-[12px] font-extrabold transition-colors ${isReminded
+                            ? "bg-[#dffafb] text-[#008b94]"
+                            : "bg-[#f2f4f8] text-[#111111] hover:bg-[#e4e7ee]"
+                            }`}
                         >
                           {isReminded ? "Reminder Set" : "Remind Me"}
                         </button>
@@ -2018,13 +2010,12 @@ export function WeverseLiveSection({
                   Back to {fandomName} LIVE
                 </button>
                 <span
-                  className={`rounded-[8px] px-[10px] py-[5px] text-[11px] font-extrabold text-white ${
-                    activeLive.status?.toUpperCase() === "LIVE"
-                      ? "bg-[#fe5b58]"
-                      : activeLive.status?.toUpperCase() === "SCHEDULED"
-                        ? "bg-[#7c3aed]"
-                        : "bg-[#334155]"
-                  }`}
+                  className={`rounded-[8px] px-[10px] py-[5px] text-[11px] font-extrabold text-white ${activeLive.status?.toUpperCase() === "LIVE"
+                    ? "bg-[#fe5b58]"
+                    : activeLive.status?.toUpperCase() === "SCHEDULED"
+                      ? "bg-[#7c3aed]"
+                      : "bg-[#334155]"
+                    }`}
                 >
                   {activeLive.status?.toUpperCase() === "LIVE"
                     ? "LIVE ON AIR"
@@ -2119,9 +2110,9 @@ export function WeverseLiveSection({
                         <span className="inline-block rounded-full bg-[#0f172a] px-[14px] py-[6px] text-[12px] font-bold text-[#00cbd5]">
                           {activeLive.status?.toUpperCase() === "SCHEDULED"
                             ? `Starts in ${formatCountdown(
-                                activeLive.scheduledAt,
-                                nowTick
-                              )}`
+                              activeLive.scheduledAt,
+                              nowTick
+                            )}`
                             : "WEBCAM / SCREEN LIVE STUDIO"}
                         </span>
                         <h3 className="mb-0 mt-[12px] text-[18px] font-extrabold text-white">
@@ -2236,136 +2227,134 @@ export function WeverseLiveSection({
                   (canManageItem(activeLive) &&
                     activeLive.status?.toUpperCase() === "LIVE") ||
                   vodArchiveStep > 0) && (
-                  <div className="grid grid-cols-2 gap-[14px] max-[800px]:grid-cols-1">
-                    {/* Hardware & Quick Pin Controls */}
-                    <div className="rounded-[18px] border border-[#00cbd5]/50 bg-[#121c2e] p-[16px]">
-                      <div className="flex items-center justify-between gap-[8px]">
-                        <strong className="text-[14px] font-extrabold text-white">
-                          Artist Broadcaster Controls
-                        </strong>
-                        <span className="rounded-[6px] bg-[#fe5b58] px-[8px] py-[3px] font-mono text-[10px] font-extrabold text-white">
-                          STREAMING · {computeLiveClock(activeLive)}
-                        </span>
-                      </div>
+                    <div className="grid grid-cols-2 gap-[14px] max-[800px]:grid-cols-1">
+                      {/* Hardware & Quick Pin Controls */}
+                      <div className="rounded-[18px] border border-[#00cbd5]/50 bg-[#121c2e] p-[16px]">
+                        <div className="flex items-center justify-between gap-[8px]">
+                          <strong className="text-[14px] font-extrabold text-white">
+                            Artist Broadcaster Controls
+                          </strong>
+                          <span className="rounded-[6px] bg-[#fe5b58] px-[8px] py-[3px] font-mono text-[10px] font-extrabold text-white">
+                            STREAMING · {computeLiveClock(activeLive)}
+                          </span>
+                        </div>
 
-                      <div className="mt-[10px] flex flex-wrap gap-[8px]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!isLocalBroadcaster) {
-                              void startLocalBroadcasterStream(false);
-                            } else {
-                              handleToggleCameraTrack();
-                            }
-                          }}
-                          className={`rounded-[10px] border px-[11px] py-[7px] text-[11px] font-bold ${
-                            cameraEnabled && isLocalBroadcaster
-                              ? "border-[#00cbd5] bg-[#172e3c] text-[#00cbd5]"
-                              : "border-[#334155] bg-[#1e293b] text-[#cbd5e1]"
-                          }`}
-                        >
-                          Camera:{" "}
-                          {isLocalBroadcaster
-                            ? cameraEnabled
-                              ? "ON (HD)"
-                              : "OFF"
-                            : "Turn On"}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleToggleMicTrack}
-                          className={`rounded-[10px] border px-[11px] py-[7px] text-[11px] font-bold ${
-                            micEnabled && isLocalBroadcaster
-                              ? "border-[#00cbd5] bg-[#172e3c] text-[#00cbd5]"
-                              : "border-[#334155] bg-[#1e293b] text-[#cbd5e1]"
-                          }`}
-                        >
-                          Mic: {micEnabled ? "ON" : "MUTED"}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void startLocalBroadcasterStream(!screenSharing)
-                          }
-                          className="rounded-[10px] bg-[#1e293b] px-[11px] py-[7px] text-[11px] font-bold text-[#e2e8f0] hover:bg-[#334155]"
-                        >
-                          {screenSharing ? "Switch to Camera" : "Share Screen"}
-                        </button>
-                      </div>
-
-                      {/* Quick Pin Artist Notice Input */}
-                      <div className="mt-[12px] rounded-[12px] bg-[#19263e] p-[10px]">
-                        <span className="block text-[10px] font-extrabold uppercase text-[#00cbd5]">
-                          Pin Artist Notice to Live Chat
-                        </span>
-                        <div className="mt-[6px] flex items-center gap-[6px]">
-                          <input
-                            type="text"
-                            value={quickPinDraft}
-                            onChange={(e) => setQuickPinDraft(e.target.value)}
-                            placeholder="Type an announcement to pin at top of chat..."
-                            className="h-[30px] flex-1 rounded-[8px] border border-[#334155] bg-[#090d16] px-[10px] text-[11px] text-white outline-none focus:border-[#00cbd5]"
-                          />
+                        <div className="mt-[10px] flex flex-wrap gap-[8px]">
                           <button
                             type="button"
                             onClick={() => {
-                              if (!quickPinDraft.trim()) return;
-                              void handleSendChatMessage(quickPinDraft, true);
-                              setQuickPinDraft("");
+                              if (!isLocalBroadcaster) {
+                                void startLocalBroadcasterStream(false);
+                              } else {
+                                handleToggleCameraTrack();
+                              }
                             }}
-                            className="h-[30px] shrink-0 rounded-[8px] bg-[#00cbd5] px-[12px] text-[11px] font-extrabold text-[#090d16]"
+                            className={`rounded-[10px] border px-[11px] py-[7px] text-[11px] font-bold ${cameraEnabled && isLocalBroadcaster
+                              ? "border-[#00cbd5] bg-[#172e3c] text-[#00cbd5]"
+                              : "border-[#334155] bg-[#1e293b] text-[#cbd5e1]"
+                              }`}
                           >
-                            Send &amp; Pin
+                            Camera:{" "}
+                            {isLocalBroadcaster
+                              ? cameraEnabled
+                                ? "ON (HD)"
+                                : "OFF"
+                              : "Turn On"}
                           </button>
-                        </div>
-                      </div>
-                    </div>
 
-                    {/* Auto-VOD Archiver Pipeline Box */}
-                    <div className="rounded-[18px] border border-[#334155] bg-[#121c2e] p-[16px]">
-                      <div className="flex items-center justify-between">
-                        <strong className="text-[14px] font-extrabold text-white">
-                          End Broadcast → Instant LIVE REPLAY
-                        </strong>
-                        <span className="rounded-[6px] bg-[#00cbd5] px-[8px] py-[2px] text-[9px] font-extrabold text-[#090d16]">
-                          AUTO-ARCHIVE
-                        </span>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={handleToggleMicTrack}
+                            className={`rounded-[10px] border px-[11px] py-[7px] text-[11px] font-bold ${micEnabled && isLocalBroadcaster
+                              ? "border-[#00cbd5] bg-[#172e3c] text-[#00cbd5]"
+                              : "border-[#334155] bg-[#1e293b] text-[#cbd5e1]"
+                              }`}
+                          >
+                            Mic: {micEnabled ? "ON" : "MUTED"}
+                          </button>
 
-                      <div className="mt-[10px] space-y-[6px] rounded-[12px] bg-[#090d16] p-[12px] text-[11px] font-bold text-[#00cbd5]">
-                        <div>
-                          1. Capture WebRTC / MediaRecorder Stream (1080p)
-                        </div>
-                        <div>
-                          2. Upload Recorded Video to Cloud Media Storage
-                        </div>
-                        <div>
-                          3. Switch Status LIVE → ENDED &amp; Publish Replay
-                        </div>
-                      </div>
-
-                      <div className="mt-[10px] flex items-center justify-between gap-[8px]">
-                        <span className="text-[11px] text-[#94a3b8]">
-                          Peak: {activeLive.peakViewers.toLocaleString()} ·
-                          Hearts: {activeLive.totalHearts.toLocaleString()}
-                        </span>
-                        {activeLive.status?.toUpperCase() === "LIVE" && (
                           <button
                             type="button"
                             onClick={() =>
-                              void handleEndBroadcastAndSaveVod(activeLive)
+                              void startLocalBroadcasterStream(!screenSharing)
                             }
-                            className="rounded-full bg-[#fe5b58] px-[14px] py-[7px] text-[11px] font-extrabold text-white hover:opacity-90"
+                            className="rounded-[10px] bg-[#1e293b] px-[11px] py-[7px] text-[11px] font-bold text-[#e2e8f0] hover:bg-[#334155]"
                           >
-                            End Stream &amp; Save VOD
+                            {screenSharing ? "Switch to Camera" : "Share Screen"}
                           </button>
-                        )}
+                        </div>
+
+                        {/* Quick Pin Artist Notice Input */}
+                        <div className="mt-[12px] rounded-[12px] bg-[#19263e] p-[10px]">
+                          <span className="block text-[10px] font-extrabold uppercase text-[#00cbd5]">
+                            Pin Artist Notice to Live Chat
+                          </span>
+                          <div className="mt-[6px] flex items-center gap-[6px]">
+                            <input
+                              type="text"
+                              value={quickPinDraft}
+                              onChange={(e) => setQuickPinDraft(e.target.value)}
+                              placeholder="Type an announcement to pin at top of chat..."
+                              className="h-[30px] flex-1 rounded-[8px] border border-[#334155] bg-[#090d16] px-[10px] text-[11px] text-white outline-none focus:border-[#00cbd5]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!quickPinDraft.trim()) return;
+                                void handleSendChatMessage(quickPinDraft, true);
+                                setQuickPinDraft("");
+                              }}
+                              className="h-[30px] shrink-0 rounded-[8px] bg-[#00cbd5] px-[12px] text-[11px] font-extrabold text-[#090d16]"
+                            >
+                              Send &amp; Pin
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Auto-VOD Archiver Pipeline Box */}
+                      <div className="rounded-[18px] border border-[#334155] bg-[#121c2e] p-[16px]">
+                        <div className="flex items-center justify-between">
+                          <strong className="text-[14px] font-extrabold text-white">
+                            End Broadcast → Instant LIVE REPLAY
+                          </strong>
+                          <span className="rounded-[6px] bg-[#00cbd5] px-[8px] py-[2px] text-[9px] font-extrabold text-[#090d16]">
+                            AUTO-ARCHIVE
+                          </span>
+                        </div>
+
+                        <div className="mt-[10px] space-y-[6px] rounded-[12px] bg-[#090d16] p-[12px] text-[11px] font-bold text-[#00cbd5]">
+                          <div>
+                            1. Capture WebRTC / MediaRecorder Stream (1080p)
+                          </div>
+                          <div>
+                            2. Upload Recorded Video to Cloud Media Storage
+                          </div>
+                          <div>
+                            3. Switch Status LIVE → ENDED &amp; Publish Replay
+                          </div>
+                        </div>
+
+                        <div className="mt-[10px] flex items-center justify-between gap-[8px]">
+                          <span className="text-[11px] text-[#94a3b8]">
+                            Peak: {activeLive.peakViewers.toLocaleString()} ·
+                            Hearts: {activeLive.totalHearts.toLocaleString()}
+                          </span>
+                          {activeLive.status?.toUpperCase() === "LIVE" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleEndBroadcastAndSaveVod(activeLive)
+                              }
+                              className="rounded-full bg-[#fe5b58] px-[14px] py-[7px] text-[11px] font-extrabold text-white hover:opacity-90"
+                            >
+                              End Stream &amp; Save VOD
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
                 {/* Artist Host & Quick Controls Card */}
                 <div className="flex flex-wrap items-center justify-between gap-[12px] rounded-[18px] border border-[#1e293b] bg-[#121c2e] px-[18px] py-[14px]">
@@ -2408,11 +2397,10 @@ export function WeverseLiveSection({
                               activeLive.artistAvatar || defaultCoverImage
                             )
                           }
-                          className={`rounded-full px-[14px] py-[8px] text-[12px] font-extrabold transition-colors ${
-                            followingIdsSet.has(activeLive.artistId)
-                              ? "border border-[#00cbd5] bg-[#17253b] text-[#00cbd5]"
-                              : "bg-[#00cbd5] text-[#090d16]"
-                          }`}
+                          className={`rounded-full px-[14px] py-[8px] text-[12px] font-extrabold transition-colors ${followingIdsSet.has(activeLive.artistId)
+                            ? "border border-[#00cbd5] bg-[#17253b] text-[#00cbd5]"
+                            : "bg-[#00cbd5] text-[#090d16]"
+                            }`}
                         >
                           {followingIdsSet.has(activeLive.artistId)
                             ? "Following Artist"
@@ -2550,23 +2538,21 @@ export function WeverseLiveSection({
                       const isArt = msg.artistMessage;
                       const canDelete = Boolean(
                         currentUser &&
-                          (msg.userId === currentUser.id || isArtistOrAdmin)
+                        (msg.userId === currentUser.id || isArtistOrAdmin)
                       );
                       return (
                         <div
                           key={msg.id}
-                          className={`rounded-[12px] border p-[10px] ${
-                            isArt
-                              ? "border-[#00cbd5]/70 bg-[#172e3c]"
-                              : "border-[#26324b] bg-[#1a2438]"
-                          }`}
+                          className={`rounded-[12px] border p-[10px] ${isArt
+                            ? "border-[#00cbd5]/70 bg-[#172e3c]"
+                            : "border-[#26324b] bg-[#1a2438]"
+                            }`}
                         >
                           <div className="flex items-center justify-between gap-[6px]">
                             <div className="flex items-center gap-[6px]">
                               <strong
-                                className={`text-[12px] font-extrabold ${
-                                  isArt ? "text-[#00cbd5]" : "text-[#e2e8f0]"
-                                }`}
+                                className={`text-[12px] font-extrabold ${isArt ? "text-[#00cbd5]" : "text-[#e2e8f0]"
+                                  }`}
                               >
                                 {msg.authorName}
                               </strong>
@@ -2716,16 +2702,14 @@ export function WeverseLiveSection({
                         key={eng.id}
                         type="button"
                         onClick={() => setStudioProvider(eng.id)}
-                        className={`rounded-[12px] border p-[12px] text-left transition-all ${
-                          active
-                            ? "border-2 border-[#00cbd5] bg-[#f0fcfc]"
-                            : "border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#f1f5f9]"
-                        }`}
+                        className={`rounded-[12px] border p-[12px] text-left transition-all ${active
+                          ? "border-2 border-[#00cbd5] bg-[#f0fcfc]"
+                          : "border-[#e2e8f0] bg-[#f8fafc] hover:bg-[#f1f5f9]"
+                          }`}
                       >
                         <strong
-                          className={`block text-[13px] font-extrabold ${
-                            active ? "text-[#008b94]" : "text-[#1e293b]"
-                          }`}
+                          className={`block text-[13px] font-extrabold ${active ? "text-[#008b94]" : "text-[#1e293b]"
+                            }`}
                         >
                           {eng.title}
                         </strong>
@@ -2748,22 +2732,20 @@ export function WeverseLiveSection({
                     <button
                       type="button"
                       onClick={() => setStudioTiming("LIVE")}
-                      className={`rounded-[10px] border px-[12px] py-[10px] text-[12px] font-extrabold ${
-                        studioTiming === "LIVE"
-                          ? "border-[#fe5b58] bg-[#fff0f0] text-[#fe5b58]"
-                          : "border-[#e2e8f0] bg-[#f2f4f8] text-[#475569]"
-                      }`}
+                      className={`rounded-[10px] border px-[12px] py-[10px] text-[12px] font-extrabold ${studioTiming === "LIVE"
+                        ? "border-[#fe5b58] bg-[#fff0f0] text-[#fe5b58]"
+                        : "border-[#e2e8f0] bg-[#f2f4f8] text-[#475569]"
+                        }`}
                     >
                       Go LIVE Now
                     </button>
                     <button
                       type="button"
                       onClick={() => setStudioTiming("SCHEDULED")}
-                      className={`rounded-[10px] border px-[12px] py-[10px] text-[12px] font-bold ${
-                        studioTiming === "SCHEDULED"
-                          ? "border-[#7c3aed] bg-[#f3e8ff] text-[#7c3aed]"
-                          : "border-[#e2e8f0] bg-[#f2f4f8] text-[#475569]"
-                      }`}
+                      className={`rounded-[10px] border px-[12px] py-[10px] text-[12px] font-bold ${studioTiming === "SCHEDULED"
+                        ? "border-[#7c3aed] bg-[#f3e8ff] text-[#7c3aed]"
+                        : "border-[#e2e8f0] bg-[#f2f4f8] text-[#475569]"
+                        }`}
                     >
                       Schedule Later
                     </button>
@@ -2838,9 +2820,8 @@ export function WeverseLiveSection({
                     required
                     value={studioTitle}
                     onChange={(e) => setStudioTitle(e.target.value)}
-                    placeholder={`e.g. ${
-                      members[0]?.name || fandomName
-                    } Late Night Live`}
+                    placeholder={`e.g. ${members[0]?.name || fandomName
+                      } Late Night Live`}
                     className="mt-[4px] w-full bg-transparent text-[14px] font-bold text-[#111111] outline-none"
                   />
                 </div>
@@ -2985,11 +2966,10 @@ export function WeverseLiveSection({
                 <button
                   type="submit"
                   disabled={creatingStream}
-                  className={`rounded-full px-[24px] py-[12px] text-[14px] font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-60 ${
-                    studioTiming === "LIVE"
-                      ? "bg-[#fe5b58] hover:opacity-95"
-                      : "bg-[#7c3aed] hover:opacity-95"
-                  }`}
+                  className={`rounded-full px-[24px] py-[12px] text-[14px] font-extrabold text-white shadow-md transition-transform active:scale-95 disabled:opacity-60 ${studioTiming === "LIVE"
+                    ? "bg-[#fe5b58] hover:opacity-95"
+                    : "bg-[#7c3aed] hover:opacity-95"
+                    }`}
                 >
                   {creatingStream
                     ? "Launching..."
