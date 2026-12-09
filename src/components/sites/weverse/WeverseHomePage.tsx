@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AdBannerSlot } from "./AdBannerSlot";
 import { FEATURED_ARTISTS } from "./data";
 import {
   DEV_TEST_ACCOUNTS,
@@ -486,7 +485,6 @@ export function WeverseHomePage() {
             onSelectArtist={openDmForChip}
             onViewAll={() => openDmArtistList("Recommended")}
           />
-          <AdBannerSlot />
           <FeaturedArtistsCard />
         </main>
 
