@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   formatUsdCents,
   generateIdempotencyKey,
+  paymentApi,
   walletApi,
   type JellyPackDto,
   type TransactionDto,
@@ -76,6 +77,10 @@ export function JellyPageClient() {
   const [txTotalPages, setTxTotalPages] = useState(0);
   const [loadingTx, setLoadingTx] = useState(false);
   const [purchasingPackId, setPurchasingPackId] = useState<string | null>(null);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [topupMethod, setTopupMethod] = useState<"STRIPE" | "SANDBOX">(
+    "SANDBOX"
+  );
 
   const loadAuthenticatedWalletData = useCallback(async () => {
     if (!user?.id) {
@@ -108,9 +113,60 @@ export function JellyPageClient() {
   }, [user?.id, txType, txPage, refreshWallet]);
 
   useEffect(() => {
+    let active = true;
+    paymentApi
+      .getConfig()
+      .then((cfg) => {
+        if (!active) return;
+        const enabled = Boolean(cfg?.stripeEnabled);
+        setStripeEnabled(enabled);
+        if (enabled) {
+          setTopupMethod("STRIPE");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!authHydrated) return;
+    if (user?.id) {
+      const params = new URLSearchParams(window.location.search);
+      const topupState = params.get("topup");
+      const sessionId = params.get("session_id");
+      if (topupState === "success" && sessionId) {
+        paymentApi
+          .verifyStripeSession(sessionId)
+          .then(async (res) => {
+            if (res.completed) {
+              showToast("Stripe top-up verified! Jelly added to your wallet.");
+            } else {
+              showToast(`Stripe status: ${res.stripePaymentStatus}`);
+            }
+            await loadAuthenticatedWalletData();
+          })
+          .catch((err) => {
+            showToast(
+              err instanceof Error
+                ? err.message
+                : "Could not verify Stripe top-up yet."
+            );
+            void loadAuthenticatedWalletData();
+          })
+          .finally(() => {
+            window.history.replaceState({}, "", window.location.pathname);
+          });
+        return;
+      }
+      if (topupState === "cancelled") {
+        showToast("Stripe top-up was cancelled.");
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    }
     void loadAuthenticatedWalletData();
-  }, [authHydrated, loadAuthenticatedWalletData]);
+  }, [authHydrated, user?.id, loadAuthenticatedWalletData, showToast]);
 
   const handleTopup = async (pack: JellyPackDto) => {
     if (!user) {
@@ -121,6 +177,18 @@ export function JellyPageClient() {
     }
     setPurchasingPackId(pack.packId);
     try {
+      if (topupMethod === "STRIPE" && stripeEnabled) {
+        const session = await paymentApi.createWalletStripeSession(
+          pack.packId,
+          generateIdempotencyKey("stripe-topup")
+        );
+        if (!session.checkoutUrl) {
+          throw new Error("Missing Stripe checkout URL");
+        }
+        window.location.assign(session.checkoutUrl);
+        return;
+      }
+
       const res = await walletApi.topup({
         packId: pack.packId,
         gatewayName: "SANDBOX",
@@ -231,9 +299,41 @@ export function JellyPageClient() {
 
           {/* Recharge Packs */}
           <section className="mt-[28px]">
-            <h2 className="m-0 mb-[16px] text-[18px] font-extrabold text-black">
-              Recharge Jelly Packs
-            </h2>
+            <div className="mb-[16px] flex flex-wrap items-center justify-between gap-[10px]">
+              <h2 className="m-0 text-[18px] font-extrabold text-black">
+                Recharge Jelly Packs
+              </h2>
+              <div className="flex items-center gap-[6px]">
+                <button
+                  type="button"
+                  disabled={!stripeEnabled}
+                  onClick={() => setTopupMethod("STRIPE")}
+                  title={
+                    stripeEnabled
+                      ? "Pay with Credit / Debit Card via Stripe"
+                      : "Set STRIPE_SECRET_KEY in Backend to enable Stripe"
+                  }
+                  className={`h-[32px] rounded-full px-[14px] text-[12px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                    topupMethod === "STRIPE"
+                      ? "bg-[#635bff] text-white"
+                      : "border border-[#dce0e8] bg-white text-[#444444]"
+                  }`}
+                >
+                  Stripe Card (USD)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTopupMethod("SANDBOX")}
+                  className={`h-[32px] rounded-full px-[14px] text-[12px] font-bold transition-colors ${
+                    topupMethod === "SANDBOX"
+                      ? "bg-black text-white"
+                      : "border border-[#dce0e8] bg-white text-[#444444]"
+                  }`}
+                >
+                  Sandbox Instant
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-3 gap-[16px] max-[820px]:grid-cols-2 max-[520px]:grid-cols-1">
               {packs.map((pack) => {
                 const isBest = Boolean(pack.badge);

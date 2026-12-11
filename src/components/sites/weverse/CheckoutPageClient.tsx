@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatUsdCents,
   generateIdempotencyKey,
+  paymentApi,
   shopCatalogApi,
   shopOrderApi,
   type AddCartItemInput,
@@ -68,8 +69,9 @@ export function CheckoutPageClient() {
   const [shippingAddress, setShippingAddress] = useState("");
   const [note, setNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<
-    "WALLET_JELLY" | "SANDBOX_CARD" | "COD"
+    "WALLET_JELLY" | "STRIPE" | "SANDBOX_CARD" | "COD"
   >("WALLET_JELLY");
+  const [stripeEnabled, setStripeEnabled] = useState(false);
 
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucherCode, setAppliedVoucherCode] = useState<string>("");
@@ -87,9 +89,15 @@ export function CheckoutPageClient() {
     }
   }, [user?.nickname, recipientName]);
 
-  // Load public vouchers
+  // Load payment gateway config & public vouchers
   useEffect(() => {
     let active = true;
+    paymentApi
+      .getConfig()
+      .then((cfg) => {
+        if (active) setStripeEnabled(Boolean(cfg?.stripeEnabled));
+      })
+      .catch(() => {});
     shopCatalogApi
       .listPublicVouchers()
       .then((list) => {
@@ -265,6 +273,26 @@ export function CheckoutPageClient() {
         items: apiOrderItems,
       });
       await Promise.all([refreshCart(), refreshWallet()]);
+
+      if (paymentMethod === "STRIPE") {
+        try {
+          const session = await paymentApi.createOrderStripeSession(order.id);
+          if (session.checkoutUrl) {
+            window.location.assign(session.checkoutUrl);
+            return;
+          }
+          showToast("Stripe checkout URL unavailable. Complete payment from order detail.");
+        } catch (stripeErr) {
+          showToast(
+            stripeErr instanceof Error
+              ? stripeErr.message
+              : "Could not initialize Stripe checkout. Retry from order detail."
+          );
+        }
+        router.push(`/shop/orders/${order.id}`);
+        return;
+      }
+
       showToast(`Order ${order.orderCode} placed successfully!`);
       router.push(`/shop/orders/${order.id}`);
     } catch (err) {
@@ -465,6 +493,39 @@ export function CheckoutPageClient() {
                           Recharge
                         </Link>
                       )}
+                    </label>
+
+                    <label
+                      className={`flex items-center justify-between gap-[10px] rounded-[12px] border p-[14px] ${
+                        !stripeEnabled
+                          ? "cursor-not-allowed border-[#ebedf2] bg-[#fafbfc] opacity-60"
+                          : paymentMethod === "STRIPE"
+                            ? "cursor-pointer border-[#635bff] bg-[#635bff]/[0.06]"
+                            : "cursor-pointer border-[#ebedf2]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-[10px]">
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          disabled={!stripeEnabled}
+                          checked={paymentMethod === "STRIPE"}
+                          onChange={() => setPaymentMethod("STRIPE")}
+                        />
+                        <div>
+                          <strong className="block text-[14px] font-bold">
+                            Credit / Debit Card (Stripe)
+                          </strong>
+                          <span className="text-[12px] text-[#666666]">
+                            {stripeEnabled
+                              ? `Pay securely via Stripe Checkout (${formatUsdCents(totalCents)})`
+                              : "Configure STRIPE_SECRET_KEY on backend to enable"}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-[#635bff]/10 px-[10px] py-[3px] text-[10px] font-extrabold text-[#635bff]">
+                        STRIPE
+                      </span>
                     </label>
 
                     <label

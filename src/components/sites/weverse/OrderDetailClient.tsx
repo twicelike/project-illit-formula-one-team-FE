@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { postApi } from "@/lib/api";
 import {
   formatUsdCents,
+  paymentApi,
   shopOrderApi,
   type OrderDto,
   type OrderItemDto,
@@ -57,6 +58,7 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
   const [actionBusy, setActionBusy] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [showCancelBox, setShowCancelBox] = useState(false);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
 
   // Review Modal state
   const [reviewItem, setReviewItem] = useState<OrderItemDto | null>(null);
@@ -92,8 +94,66 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
   }, [authHydrated, user, orderId]);
 
   useEffect(() => {
+    let active = true;
+    paymentApi
+      .getConfig()
+      .then((cfg) => {
+        if (active) setStripeEnabled(Boolean(cfg?.stripeEnabled));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authHydrated || !user || !Number.isFinite(orderId) || orderId <= 0) {
+      void loadOrder();
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const payState = params.get("payment");
+    const sessionId = params.get("session_id");
+
+    if (payState === "success" && sessionId) {
+      let active = true;
+      setActionBusy(true);
+      paymentApi
+        .verifyStripeSession(sessionId)
+        .then(async (res) => {
+          if (!active) return;
+          if (res.completed) {
+            showToast("Stripe payment verified and completed!");
+          } else {
+            showToast(`Stripe status: ${res.stripePaymentStatus}`);
+          }
+          await Promise.all([loadOrder(), refreshWallet()]);
+        })
+        .catch((err) => {
+          if (!active) return;
+          showToast(
+            err instanceof Error
+              ? err.message
+              : "Could not verify Stripe payment yet."
+          );
+          void loadOrder();
+        })
+        .finally(() => {
+          if (active) setActionBusy(false);
+          window.history.replaceState({}, "", window.location.pathname);
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    if (payState === "cancelled") {
+      showToast("Stripe checkout was cancelled. You can retry payment anytime.");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     void loadOrder();
-  }, [loadOrder]);
+  }, [authHydrated, user, orderId, loadOrder, refreshWallet, showToast]);
 
   const handlePay = async (method: "WALLET_JELLY" | "SANDBOX_CARD") => {
     if (!order) return;
@@ -106,6 +166,23 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Payment failed");
     } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleStripeCheckout = async () => {
+    if (!order) return;
+    setActionBusy(true);
+    try {
+      const session = await paymentApi.createOrderStripeSession(order.id);
+      if (!session.checkoutUrl) {
+        throw new Error("Missing Stripe checkout URL");
+      }
+      window.location.assign(session.checkoutUrl);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to start Stripe Checkout"
+      );
       setActionBusy(false);
     }
   };
@@ -341,6 +418,16 @@ export function OrderDetailClient({ orderId }: OrderDetailClientProps) {
                       >
                         Pay with Jelly Wallet
                       </button>
+                      {stripeEnabled && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() => void handleStripeCheckout()}
+                          className="h-[38px] rounded-full bg-[#635bff] px-[18px] text-[13px] font-extrabold text-white hover:bg-[#5147e5] disabled:opacity-50"
+                        >
+                          Pay with Stripe Card
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={actionBusy}

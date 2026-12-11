@@ -356,6 +356,7 @@ export function LoginPromptModal({
   const demoLoginEnabled = isDevQuickLoginEnabled();
 
   const fillQuickAccount = (presetEmail: string) => {
+    if (!demoLoginEnabled) return;
     const demoPass = getDevQuickLoginPassword();
     setMode("login");
     setEmail(presetEmail);
@@ -364,6 +365,7 @@ export function LoginPromptModal({
   };
 
   const quickLoginAs = async (preset: DevTestAccountPreset) => {
+    if (!demoLoginEnabled) return;
     const demoPass = getDevQuickLoginPassword();
     setMode("login");
     setEmail(preset.email);

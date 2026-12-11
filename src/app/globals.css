@@ -105,6 +105,10 @@
     border-color: var(--wev-outline-50a);
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   html,
   body {
     margin: 0;
@@ -120,16 +124,78 @@
     cursor: pointer;
     font-family: inherit;
   }
+
+  /* Slim floating pill scrollbars matching IllitOne palette */
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  html::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(17, 24, 39, 0.16);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background-color 0.15s ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(0, 184, 193, 0.58);
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background-color: rgba(0, 203, 213, 0.88);
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  .dark *::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .dark *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(0, 203, 213, 0.72);
+  }
+
+  @supports (-moz-appearance: none) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(17, 24, 39, 0.2) transparent;
+    }
+
+    .dark * {
+      scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+    }
+  }
 }
 
 /* Hide scrollbars cleanly while keeping swipe/scroll active */
 .wev-no-scrollbar {
-  scrollbar-width: none;
+  scrollbar-width: none !important;
   -ms-overflow-style: none;
 }
 
 .wev-no-scrollbar::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Squircle mask matching Weverse 72x72 SVG path */

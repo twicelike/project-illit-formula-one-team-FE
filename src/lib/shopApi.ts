@@ -646,6 +646,78 @@ export const walletApi = {
   },
 };
 
+export interface PaymentConfigDto {
+  stripeEnabled: boolean;
+  currency: string;
+}
+
+export interface StripeCheckoutSessionDto {
+  sessionId: string;
+  checkoutUrl: string;
+  status: string;
+  referenceType: string;
+  referenceId?: number | null;
+  packId?: string | null;
+  amountCents: number;
+  currency: string;
+  expiresAt?: string | null;
+}
+
+export interface StripeVerifySessionDto {
+  sessionId: string;
+  attemptStatus: string;
+  stripePaymentStatus: string;
+  referenceType: string;
+  referenceId?: number | null;
+  packId?: string | null;
+  completed: boolean;
+}
+
+export const paymentApi = {
+  getConfig() {
+    return shopRequest<PaymentConfigDto>("/payments/config");
+  },
+
+  createOrderStripeSession(orderId: number, idempotencyKey?: string) {
+    const key = idempotencyKey || generateIdempotencyKey("stripe-ord");
+    return shopRequest<StripeCheckoutSessionDto>(
+      `/payments/stripe/orders/${orderId}/checkout-session`,
+      {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": key,
+        },
+      }
+    );
+  },
+
+  createWalletStripeSession(packId: string, idempotencyKey?: string) {
+    const key = idempotencyKey || generateIdempotencyKey("stripe-topup");
+    return shopRequest<StripeCheckoutSessionDto>(
+      "/payments/stripe/wallet/topup-session",
+      {
+        method: "POST",
+        headers: {
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({
+          packId,
+          idempotencyKey: key,
+        }),
+      }
+    );
+  },
+
+  verifyStripeSession(sessionId: string) {
+    return shopRequest<StripeVerifySessionDto>(
+      `/payments/stripe/sessions/${encodeURIComponent(sessionId)}/verify`,
+      {
+        method: "POST",
+      }
+    );
+  },
+};
+
 export const adminShopApi = {
   listCategories() {
     return shopRequest<CategoryDto[]>("/admin/shop/categories");
