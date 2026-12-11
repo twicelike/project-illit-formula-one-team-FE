@@ -66,6 +66,40 @@ function formatDateTime(iso?: string | null): string {
   });
 }
 
+function generateInitialArtistPassword(length = 12): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*?";
+  const all = upper + lower + digits + symbols;
+
+  const pickIndex = (max: number): number => {
+    if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      return buf[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  };
+
+  const chars: string[] = [
+    upper[pickIndex(upper.length)],
+    lower[pickIndex(lower.length)],
+    digits[pickIndex(digits.length)],
+    symbols[pickIndex(symbols.length)],
+  ];
+  for (let i = chars.length; i < length; i++) {
+    chars.push(all[pickIndex(all.length)]);
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = pickIndex(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join("");
+}
+
 export function AdminConsoleClient() {
   const {
     user,
@@ -158,6 +192,11 @@ export function AdminConsoleClient() {
   const [artistDebutDate, setArtistDebutDate] = useState("2024-03-25");
   const [autoAssignFandomId, setAutoAssignFandomId] = useState<number | "">("");
   const [creatingArtist, setCreatingArtist] = useState(false);
+  const [lastCreatedArtistCreds, setLastCreatedArtistCreds] = useState<{
+    stageName: string;
+    email: string;
+    password: string;
+  } | null>(null);
 
   // ==================== 4. LETTER TEMPLATES STATE ====================
   const [templates, setTemplates] = useState<LetterTemplateDto[]>([]);
@@ -828,11 +867,18 @@ export function AdminConsoleClient() {
         }
       }
 
+      const submittedPassword = artistPassword.trim();
       setArtists((prev) => [created, ...prev]);
+      setLastCreatedArtistCreds({
+        stageName: created.stageName,
+        email: artistEmail.trim().toLowerCase(),
+        password: submittedPassword,
+      });
       setArtistStageName("");
       setArtistLegalName("");
       setArtistEmail("");
       setArtistBio("");
+      setArtistPassword("");
       showToast(
         `Created official artist account for "${created.stageName}"!`
       );
@@ -1644,7 +1690,13 @@ export function AdminConsoleClient() {
                           type="text"
                           required
                           value={artistStageName}
-                          onChange={(e) => setArtistStageName(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setArtistStageName(val);
+                            if (val.trim() && !artistPassword) {
+                              setArtistPassword(generateInitialArtistPassword());
+                            }
+                          }}
                           placeholder="e.g. HANNIE"
                           className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
@@ -1657,42 +1709,118 @@ export function AdminConsoleClient() {
                           type="text"
                           required
                           value={artistLegalName}
-                          onChange={(e) => setArtistLegalName(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setArtistLegalName(val);
+                            if (val.trim() && !artistPassword) {
+                              setArtistPassword(generateInitialArtistPassword());
+                            }
+                          }}
                           placeholder="e.g. Pham Ngoc Han"
                           className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-[10px]">
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Artist Login Email
-                        </label>
-                        <input
-                          type="email"
-                          required
-                          value={artistEmail}
-                          onChange={(e) => setArtistEmail(e.target.value)}
-                          placeholder="artist@illitone.local"
-                          className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Initial Password
-                        </label>
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#484848]">
+                        Artist Login Email
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={artistEmail}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setArtistEmail(val);
+                          if (val.trim() && !artistPassword) {
+                            setArtistPassword(generateInitialArtistPassword());
+                          }
+                        }}
+                        placeholder="artist@illitone.local"
+                        className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[12px] font-bold text-[#484848]">
+                        Initial Password
+                      </label>
+                      <div className="mt-[4px] flex items-center gap-[6px]">
                         <input
                           type="text"
                           required
                           minLength={8}
                           value={artistPassword}
                           onChange={(e) => setArtistPassword(e.target.value)}
-                          placeholder="At least 8 characters"
-                          className="mt-[4px] h-[38px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                          placeholder="Auto-generated as you type"
+                          className="h-[38px] min-w-0 flex-1 rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[10px] font-mono text-[13px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setArtistPassword(
+                              generateInitialArtistPassword()
+                            )
+                          }
+                          className="h-[38px] shrink-0 rounded-[10px] border border-[#00cbd5]/40 bg-[#edfcfd] px-[10px] text-[12px] font-bold text-[#008b94] hover:bg-[#dffafb]"
+                        >
+                          Generate
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!artistPassword}
+                          onClick={() => {
+                            if (artistPassword && navigator.clipboard) {
+                              void navigator.clipboard.writeText(
+                                artistPassword
+                              );
+                              showToast("Initial password copied.");
+                            }
+                          }}
+                          className="h-[38px] shrink-0 rounded-[10px] border border-[#dcdee4] bg-white px-[10px] text-[12px] font-bold text-[#334155] hover:bg-[#f7f8fa] disabled:opacity-45"
+                        >
+                          Copy
+                        </button>
                       </div>
                     </div>
+
+                    {lastCreatedArtistCreds && (
+                      <div className="flex items-center justify-between gap-[10px] rounded-[10px] border border-[#00cbd5]/35 bg-[#edfcfd] px-[12px] py-[9px] text-[12px] text-[#0b6e75]">
+                        <div className="min-w-0">
+                          <div className="font-extrabold">
+                            Created {lastCreatedArtistCreds.stageName}
+                          </div>
+                          <div className="truncate font-mono text-[11px]">
+                            {lastCreatedArtistCreds.email} ·{" "}
+                            {lastCreatedArtistCreds.password}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-[6px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (navigator.clipboard) {
+                                void navigator.clipboard.writeText(
+                                  `Email: ${lastCreatedArtistCreds.email}\nPassword: ${lastCreatedArtistCreds.password}`
+                                );
+                                showToast("Artist credentials copied.");
+                              }
+                            }}
+                            className="rounded-[6px] bg-white px-[8px] py-[4px] text-[11px] font-bold text-[#008b94] hover:bg-[#dffafb]"
+                          >
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setLastCreatedArtistCreds(null)}
+                            className="bg-transparent p-0 text-[11px] font-bold text-[#64748b] hover:text-black"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-[10px]">
                       <div>
