@@ -226,6 +226,17 @@ export function WeverseLiveSection({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const localMediaStreamRef = useRef<MediaStream | null>(null);
+  const rawVideoSourceStreamRef = useRef<MediaStream | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const sourceVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const compositorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const compositorIntervalRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const micSourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const screenAudioSourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const cameraEnabledRef = useRef<boolean>(true);
+  const screenSharingRef = useRef<boolean>(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -370,6 +381,45 @@ export function WeverseLiveSection({
       }
       mediaRecorderRef.current = null;
     }
+    if (compositorIntervalRef.current !== null) {
+      window.clearInterval(compositorIntervalRef.current);
+      compositorIntervalRef.current = null;
+    }
+    if (sourceVideoElRef.current) {
+      try {
+        sourceVideoElRef.current.pause();
+        sourceVideoElRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+      sourceVideoElRef.current = null;
+    }
+    compositorCanvasRef.current = null;
+    try {
+      screenAudioSourceNodeRef.current?.disconnect();
+    } catch {
+      // ignore
+    }
+    screenAudioSourceNodeRef.current = null;
+    try {
+      micSourceNodeRef.current?.disconnect();
+    } catch {
+      // ignore
+    }
+    micSourceNodeRef.current = null;
+    audioDestRef.current = null;
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    if (rawVideoSourceStreamRef.current) {
+      rawVideoSourceStreamRef.current.getTracks().forEach((t) => t.stop());
+      rawVideoSourceStreamRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
     if (localMediaStreamRef.current) {
       localMediaStreamRef.current.getTracks().forEach((t) => t.stop());
       localMediaStreamRef.current = null;
@@ -383,6 +433,9 @@ export function WeverseLiveSection({
     });
     peerConnectionsRef.current.clear();
     startingCameraMutexRef.current = false;
+    cameraEnabledRef.current = true;
+    screenSharingRef.current = false;
+    setScreenSharing(false);
     setIsLocalBroadcaster(false);
     setHasRemoteWebRtcStream(false);
   }, []);
@@ -400,36 +453,106 @@ export function WeverseLiveSection({
 
   const startLocalBroadcasterStream = useCallback(
     async (useScreenShare = false, targetLiveId?: number) => {
-      // Prevent concurrent camera startup calls from creating two MediaRecorders
       if (startingCameraMutexRef.current) {
         return true;
       }
       startingCameraMutexRef.current = true;
 
-      try {
-        // Cleanly detach and stop any previous MediaRecorder so chunks never mix
-        if (mediaRecorderRef.current) {
-          const oldRec = mediaRecorderRef.current;
-          oldRec.ondataavailable = null;
-          oldRec.onstop = null;
-          if (oldRec.state !== "inactive") {
-            try {
-              oldRec.stop();
-            } catch {
-              // ignore
-            }
+      const isAlreadyCompositing = Boolean(
+        localMediaStreamRef.current &&
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state !== "inactive" &&
+        sourceVideoElRef.current &&
+        compositorIntervalRef.current !== null
+      );
+
+      const syncScreenAudio = (screenStream: MediaStream | null) => {
+        try {
+          screenAudioSourceNodeRef.current?.disconnect();
+        } catch {
+          // ignore
+        }
+        screenAudioSourceNodeRef.current = null;
+
+        if (
+          screenStream &&
+          screenStream.getAudioTracks().length > 0 &&
+          audioCtxRef.current &&
+          audioDestRef.current
+        ) {
+          try {
+            const screenAudioOnly = new MediaStream(
+              screenStream.getAudioTracks()
+            );
+            const node =
+              audioCtxRef.current.createMediaStreamSource(screenAudioOnly);
+            node.connect(audioDestRef.current);
+            screenAudioSourceNodeRef.current = node;
+          } catch {
+            // Ignore audio routing error
           }
-          mediaRecorderRef.current = null;
+        }
+      };
+
+      const bindVideoSource = (
+        nextStream: MediaStream,
+        asScreenShare: boolean
+      ) => {
+        if (rawVideoSourceStreamRef.current) {
+          rawVideoSourceStreamRef.current.getTracks().forEach((t) => t.stop());
+        }
+        rawVideoSourceStreamRef.current = nextStream;
+
+        const sourceVideo = sourceVideoElRef.current;
+        if (sourceVideo) {
+          sourceVideo.srcObject = nextStream;
+          void sourceVideo.play().catch(() => {});
         }
 
-        if (localMediaStreamRef.current) {
-          localMediaStreamRef.current.getTracks().forEach((t) => t.stop());
-          localMediaStreamRef.current = null;
+        if (asScreenShare) {
+          const vTrack = nextStream.getVideoTracks()[0];
+          if (vTrack) {
+            vTrack.onended = () => {
+              if (
+                compositorIntervalRef.current !== null &&
+                screenSharingRef.current
+              ) {
+                void startLocalBroadcasterStream(false);
+              }
+            };
+          }
+          syncScreenAudio(nextStream);
+        } else {
+          syncScreenAudio(null);
         }
 
-        const stream = useScreenShare
+        screenSharingRef.current = asScreenShare;
+        cameraEnabledRef.current = true;
+        setScreenSharing(asScreenShare);
+        setCameraEnabled(true);
+      };
+
+      try {
+        // Case A: Already live & recording -> swap video/screen source seamlessly without breaking MediaRecorder or WebRTC
+        if (isAlreadyCompositing) {
+          const nextRawStream = useScreenShare
+            ? await navigator.mediaDevices.getDisplayMedia({
+              video: { frameRate: { ideal: 30 } },
+              audio: true,
+            })
+            : await navigator.mediaDevices.getUserMedia({
+              video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+              audio: false,
+            });
+
+          bindVideoSource(nextRawStream, useScreenShare);
+          return true;
+        }
+
+        // Case B: Fresh broadcast startup -> create continuous 1280x720 Canvas + AudioContext compositor & single MediaRecorder
+        const initialStream = useScreenShare
           ? await navigator.mediaDevices.getDisplayMedia({
-            video: true,
+            video: { frameRate: { ideal: 30 } },
             audio: true,
           })
           : await navigator.mediaDevices.getUserMedia({
@@ -437,20 +560,116 @@ export function WeverseLiveSection({
             audio: true,
           });
 
-        localMediaStreamRef.current = stream;
+        let micStream: MediaStream | null = null;
+        if (useScreenShare) {
+          try {
+            micStream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+            });
+          } catch {
+            micStream = null;
+          }
+        } else if (initialStream.getAudioTracks().length > 0) {
+          micStream = new MediaStream(initialStream.getAudioTracks());
+        }
+        micStreamRef.current = micStream;
+
+        const sourceVideo = document.createElement("video");
+        sourceVideo.muted = true;
+        sourceVideo.playsInline = true;
+        sourceVideo.autoplay = true;
+        sourceVideoElRef.current = sourceVideo;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 1280;
+        canvas.height = 720;
+        compositorCanvasRef.current = canvas;
+        const ctx = canvas.getContext("2d");
+
+        const renderFrame = () => {
+          if (!ctx) return;
+          ctx.fillStyle = "#0b1220";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          const shouldDrawVideo =
+            screenSharingRef.current || cameraEnabledRef.current;
+          if (
+            shouldDrawVideo &&
+            sourceVideo.readyState >= 2 &&
+            sourceVideo.videoWidth > 0 &&
+            sourceVideo.videoHeight > 0
+          ) {
+            const scale = Math.min(
+              canvas.width / sourceVideo.videoWidth,
+              canvas.height / sourceVideo.videoHeight
+            );
+            const drawW = Math.round(sourceVideo.videoWidth * scale);
+            const drawH = Math.round(sourceVideo.videoHeight * scale);
+            const dx = Math.round((canvas.width - drawW) / 2);
+            const dy = Math.round((canvas.height - drawH) / 2);
+            ctx.drawImage(sourceVideo, dx, dy, drawW, drawH);
+          } else {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "600 28px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(
+              "Camera Paused",
+              canvas.width / 2,
+              canvas.height / 2
+            );
+          }
+        };
+
+        // Route mic + optional screen audio into a continuous Web Audio destination
+        let composedAudioTracks: MediaStreamTrack[] = [];
+        if (typeof AudioContext !== "undefined") {
+          try {
+            const audioCtx = new AudioContext();
+            if (audioCtx.state === "suspended") {
+              void audioCtx.resume().catch(() => {});
+            }
+            const dest = audioCtx.createMediaStreamDestination();
+            audioCtxRef.current = audioCtx;
+            audioDestRef.current = dest;
+
+            if (micStream && micStream.getAudioTracks().length > 0) {
+              const micNode = audioCtx.createMediaStreamSource(micStream);
+              micNode.connect(dest);
+              micSourceNodeRef.current = micNode;
+            }
+            composedAudioTracks = dest.stream.getAudioTracks();
+          } catch {
+            composedAudioTracks = micStream ? micStream.getAudioTracks() : [];
+          }
+        } else if (micStream) {
+          composedAudioTracks = micStream.getAudioTracks();
+        }
+
+        // Bind raw video source (and any initial screen audio track)
+        bindVideoSource(initialStream, useScreenShare);
+        renderFrame();
+
+        // Use setInterval (~30fps) so screen sharing keeps recording even when broadcaster focuses another window/tab
+        compositorIntervalRef.current = window.setInterval(renderFrame, 33);
+
+        const canvasStream = canvas.captureStream(30);
+        const compositeStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...composedAudioTracks,
+        ]);
+
+        localMediaStreamRef.current = compositeStream;
         if (targetLiveId != null) {
           activeRecordingLiveIdRef.current = targetLiveId;
         }
         setIsLocalBroadcaster(true);
-        setScreenSharing(useScreenShare);
-        setCameraEnabled(true);
         setMicEnabled(true);
 
         if (localCamVideoRef.current) {
-          localCamVideoRef.current.srcObject = stream;
+          localCamVideoRef.current.srcObject = compositeStream;
         }
 
-        // Start a single isolated MediaRecorder for the full session
         const sessionChunks: Blob[] = [];
         recordedChunksRef.current = sessionChunks;
 
@@ -467,8 +686,8 @@ export function WeverseLiveSection({
 
           activeMimeTypeRef.current = mimeType || "video/webm";
           const recorder = mimeType
-            ? new MediaRecorder(stream, { mimeType })
-            : new MediaRecorder(stream);
+            ? new MediaRecorder(compositeStream, { mimeType })
+            : new MediaRecorder(compositeStream);
 
           mediaRecorderRef.current = recorder;
           recorder.ondataavailable = (ev) => {
@@ -480,12 +699,19 @@ export function WeverseLiveSection({
               sessionChunks.push(ev.data);
             }
           };
-          // Record in a continuous stream (flush chunks every 1s in memory only, no IDB thrashing)
           recorder.start(1000);
           recordingStartMsRef.current = Date.now();
         }
         return true;
       } catch {
+        if (isAlreadyCompositing) {
+          onShowToast(
+            useScreenShare
+              ? "Screen sharing cancelled — keeping current stream."
+              : "Could not switch back to camera — keeping current stream."
+          );
+          return false;
+        }
         onShowToast(
           "Camera/Screen permission was declined — running in Studio Simulation mode."
         );
@@ -558,8 +784,9 @@ export function WeverseLiveSection({
           null;
         setPinnedMessage(latestPinned);
 
-        // If re-opening an active WEBCAM live stream as Artist/Admin (or when no remote stream exists), automatically resume camera!
+        // Only auto-resume local broadcaster capture for the Artist host / Admin managing this LIVE WEBCAM room
         if (
+          canManageItem(effectiveDetail) &&
           effectiveDetail.status?.toUpperCase() === "LIVE" &&
           effectiveDetail.provider?.toUpperCase() === "WEBCAM" &&
           !localMediaStreamRef.current
@@ -573,14 +800,21 @@ export function WeverseLiveSection({
 
     // 2. Connect Server-Sent Events (SseEmitter) for real-time Chat, Hearts, Viewers & WebRTC
     let es: EventSource | null = null;
+    const notifyLeaveOnce = () => {
+      if (clientIdRef.current) {
+        const cid = clientIdRef.current;
+        clientIdRef.current = "";
+        livestreamApi.leaveLivestream(liveId, cid);
+      }
+    };
+    window.addEventListener("pagehide", notifyLeaveOnce);
+    window.addEventListener("beforeunload", notifyLeaveOnce);
+
     void (async () => {
       try {
-        const isHiddenStream =
-          (activeLive.visibility || "PUBLIC").toUpperCase() === "HIDDEN";
-        const sseTicket =
-          isHiddenStream && getStoredTokens()?.accessToken
-            ? await livestreamApi.createSseTicket(liveId)
-            : null;
+        const sseTicket = getStoredTokens()?.accessToken
+          ? await livestreamApi.createSseTicket(liveId)
+          : null;
         if (closed) return;
 
         const sseUrl = livestreamApi.getEventStreamUrl(liveId, sseTicket);
@@ -590,9 +824,36 @@ export function WeverseLiveSection({
           try {
             const conn = JSON.parse((ev as MessageEvent).data) as {
               clientId?: string;
+              activeViewers?: number;
+              peakViewers?: number;
+              totalViews?: number;
             };
             if (conn.clientId) {
               clientIdRef.current = conn.clientId;
+            }
+            if (typeof conn.activeViewers === "number") {
+              setActiveLive((prev) =>
+                prev && prev.id === liveId
+                  ? {
+                      ...prev,
+                      activeViewers: conn.activeViewers!,
+                      peakViewers: conn.peakViewers ?? prev.peakViewers,
+                      totalViews: conn.totalViews ?? prev.totalViews,
+                    }
+                  : prev
+              );
+              setLivestreams((prev) =>
+                prev.map((item) =>
+                  item.id === liveId
+                    ? {
+                        ...item,
+                        activeViewers: conn.activeViewers!,
+                        peakViewers: conn.peakViewers ?? item.peakViewers,
+                        totalViews: conn.totalViews ?? item.totalViews,
+                      }
+                    : item
+                )
+              );
             }
           } catch {
             // ignore
@@ -686,17 +947,30 @@ export function WeverseLiveSection({
           try {
             const data = JSON.parse((ev as MessageEvent).data) as {
               activeViewers: number;
+              peakViewers?: number;
+              totalViews?: number;
             };
             setActiveLive((prev) =>
               prev && prev.id === liveId
                 ? {
-                  ...prev,
-                  activeViewers: Math.max(
-                    prev.activeViewers,
-                    data.activeViewers
-                  ),
-                }
+                    ...prev,
+                    activeViewers: data.activeViewers,
+                    peakViewers: data.peakViewers ?? prev.peakViewers,
+                    totalViews: data.totalViews ?? prev.totalViews,
+                  }
                 : prev
+            );
+            setLivestreams((prev) =>
+              prev.map((item) =>
+                item.id === liveId
+                  ? {
+                      ...item,
+                      activeViewers: data.activeViewers,
+                      peakViewers: data.peakViewers ?? item.peakViewers,
+                      totalViews: data.totalViews ?? item.totalViews,
+                    }
+                  : item
+              )
             );
           } catch {
             // ignore
@@ -872,6 +1146,9 @@ export function WeverseLiveSection({
 
     return () => {
       closed = true;
+      window.removeEventListener("pagehide", notifyLeaveOnce);
+      window.removeEventListener("beforeunload", notifyLeaveOnce);
+      notifyLeaveOnce();
       if (es) {
         es.close();
       }
@@ -997,29 +1274,28 @@ export function WeverseLiveSection({
 
   // Toggle Camera / Mic in Broadcaster Cockpit
   const handleToggleCameraTrack = () => {
-    if (!localMediaStreamRef.current) {
-      setCameraEnabled((p) => !p);
-      return;
-    }
-    const videoTracks = localMediaStreamRef.current.getVideoTracks();
     const next = !cameraEnabled;
-    videoTracks.forEach((t) => {
-      t.enabled = next;
-    });
+    cameraEnabledRef.current = next;
     setCameraEnabled(next);
+    if (!screenSharingRef.current && rawVideoSourceStreamRef.current) {
+      rawVideoSourceStreamRef.current.getVideoTracks().forEach((t) => {
+        t.enabled = next;
+      });
+    }
   };
 
   const handleToggleMicTrack = () => {
-    if (!localMediaStreamRef.current) {
-      setMicEnabled((p) => !p);
-      return;
-    }
-    const audioTracks = localMediaStreamRef.current.getAudioTracks();
     const next = !micEnabled;
-    audioTracks.forEach((t) => {
+    setMicEnabled(next);
+    const micTracks = micStreamRef.current?.getAudioTracks() ?? [];
+    micTracks.forEach((t) => {
       t.enabled = next;
     });
-    setMicEnabled(next);
+    const compositeAudioTracks =
+      localMediaStreamRef.current?.getAudioTracks() ?? [];
+    compositeAudioTracks.forEach((t) => {
+      t.enabled = next;
+    });
   };
 
   // Start a scheduled broadcast -> LIVE
@@ -1593,7 +1869,13 @@ export function WeverseLiveSection({
 
                 <div className="flex flex-wrap items-center gap-[8px]">
                   <span className="rounded-full bg-[#1e293b]/90 px-[12px] py-[5px] text-[11px] font-bold text-white">
-                    {formatCompactCount(spotlightLive.activeViewers)} watching
+                    {spotlightLive.status?.toUpperCase() === "LIVE"
+                      ? `${formatCompactCount(spotlightLive.activeViewers)} watching · ${formatCompactCount(
+                          spotlightLive.totalViews ?? spotlightLive.peakViewers
+                        )} views`
+                      : `${formatCompactCount(
+                          spotlightLive.totalViews ?? spotlightLive.peakViewers
+                        )} views`}
                   </span>
                   <span className="inline-flex items-center gap-[5px] rounded-full bg-[#fe5b58] px-[12px] py-[5px] text-[11px] font-extrabold text-white">
                     <HeartIcon filled className="h-[12px] w-[12px]" />
@@ -1886,14 +2168,20 @@ export function WeverseLiveSection({
 
                     <span className="block text-[12px] font-semibold text-[#008b94]">
                       {isScheduled
-                        ? `${formatCompactCount(item.peakViewers)} waiting · ${formatCompactCount(
-                          item.totalHearts
-                        )} hearts`
-                        : `${formatCompactCount(item.peakViewers)} views · ${formatCompactCount(
-                          item.totalHearts
-                        )} hearts · ${formatRelativeTime(
-                          item.startedAt || item.createdAt
-                        )}`}
+                        ? `${formatCompactCount(item.activeViewers)} waiting · ${formatCompactCount(
+                            item.totalHearts
+                          )} hearts`
+                        : item.status?.toUpperCase() === "LIVE"
+                          ? `${formatCompactCount(item.activeViewers)} watching · ${formatCompactCount(
+                              item.totalViews ?? item.peakViewers
+                            )} views · ${formatCompactCount(item.totalHearts)} hearts`
+                          : `${formatCompactCount(
+                              item.totalViews ?? item.peakViewers
+                            )} views · ${formatCompactCount(
+                              item.totalHearts
+                            )} hearts · ${formatRelativeTime(
+                              item.startedAt || item.createdAt
+                            )}`}
                     </span>
                   </div>
 
@@ -2032,8 +2320,13 @@ export function WeverseLiveSection({
                 <span className="rounded-full bg-[#17253b] px-[13px] py-[6px] text-[12px] font-extrabold text-[#00cbd5]">
                   {activeLive.status?.toUpperCase() === "LIVE"
                     ? `${activeLive.activeViewers.toLocaleString()} watching now`
-                    : `${activeLive.peakViewers.toLocaleString()} total views`}
+                    : `${(activeLive.totalViews ?? activeLive.peakViewers).toLocaleString()} total views`}
                 </span>
+                {activeLive.status?.toUpperCase() === "LIVE" && (
+                  <span className="rounded-full bg-[#111c2d] px-[13px] py-[6px] text-[12px] font-bold text-[#cbd5e1]">
+                    {(activeLive.totalViews ?? activeLive.peakViewers).toLocaleString()} total views
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-[5px] rounded-full bg-[#2b1620] px-[13px] py-[6px] text-[12px] font-extrabold text-[#ff758f]">
                   <HeartIcon filled className="h-[13px] w-[13px]" />
                   <span>{activeLive.totalHearts.toLocaleString()} hearts</span>
@@ -2337,6 +2630,8 @@ export function WeverseLiveSection({
 
                         <div className="mt-[10px] flex items-center justify-between gap-[8px]">
                           <span className="text-[11px] text-[#94a3b8]">
+                            Watching: {activeLive.activeViewers.toLocaleString()} ·
+                            Views: {(activeLive.totalViews ?? activeLive.peakViewers).toLocaleString()} ·
                             Peak: {activeLive.peakViewers.toLocaleString()} ·
                             Hearts: {activeLive.totalHearts.toLocaleString()}
                           </span>

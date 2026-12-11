@@ -2326,6 +2326,7 @@ export interface LivestreamDto {
   serverElapsedSeconds: number;
   activeViewers: number;
   peakViewers: number;
+  totalViews?: number;
   totalHearts: number;
   totalMessages: number;
   pinnedMessage?: LivestreamMessageDto | null;
@@ -2395,6 +2396,7 @@ export interface LivestreamHeartDto {
   totalHearts: number;
   activeViewers: number;
   peakViewers: number;
+  totalViews?: number;
 }
 
 export interface WebRtcSignalInput {
@@ -2608,14 +2610,58 @@ function removeLocalLiveMessages(liveId: number): void {
   }
 }
 
+const LIVE_VIEWER_SESSION_KEY = "illitone_live_viewer_session_v1";
+
+export function getLiveViewerSessionId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const existing = window.sessionStorage.getItem(LIVE_VIEWER_SESSION_KEY);
+    if (existing && existing.trim()) {
+      return existing.trim();
+    }
+    const generated =
+      typeof window.crypto?.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : `vs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    window.sessionStorage.setItem(LIVE_VIEWER_SESSION_KEY, generated);
+    return generated;
+  } catch {
+    return "";
+  }
+}
+
 export const livestreamApi = {
   getEventStreamUrl(liveId: number, ticket?: string | null): string {
+    const qs = new URLSearchParams();
     if (ticket && ticket.trim()) {
-      return `${API_BASE_URL}/livestreams/${liveId}/events?ticket=${encodeURIComponent(
-        ticket.trim()
-      )}`;
+      qs.set("ticket", ticket.trim());
     }
-    return `${API_BASE_URL}/livestreams/${liveId}/events`;
+    const viewerSession = getLiveViewerSessionId();
+    if (viewerSession) {
+      qs.set("viewerSession", viewerSession);
+    }
+    const query = qs.toString();
+    return query
+      ? `${API_BASE_URL}/livestreams/${liveId}/events?${query}`
+      : `${API_BASE_URL}/livestreams/${liveId}/events`;
+  },
+
+  leaveLivestream(liveId: number, clientId?: string | null): void {
+    if (typeof window === "undefined" || !clientId || !clientId.trim()) {
+      return;
+    }
+    const url = `${API_BASE_URL}/livestreams/${liveId}/leave?clientId=${encodeURIComponent(
+      clientId.trim()
+    )}`;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        const sent = navigator.sendBeacon(url, new Blob([], { type: "text/plain" }));
+        if (sent) return;
+      }
+      void fetch(url, { method: "POST", keepalive: true });
+    } catch {
+      // Ignore leave error on unload
+    }
   },
 
   async createSseTicket(liveId: number): Promise<string | null> {
@@ -2796,7 +2842,11 @@ export const livestreamApi = {
   async getLivestreamDetail(liveId: number): Promise<LivestreamDto> {
     const localExisting = readLocalLivestreams().find((x) => x.id === liveId);
     try {
-      const dto = await request<LivestreamDto>(`/livestreams/${liveId}`);
+      const viewerSession = getLiveViewerSessionId();
+      const qs = viewerSession
+        ? `?viewerSession=${encodeURIComponent(viewerSession)}`
+        : "";
+      const dto = await request<LivestreamDto>(`/livestreams/${liveId}${qs}`);
       const merged: LivestreamDto = localExisting
         ? {
             ...dto,
@@ -2821,9 +2871,14 @@ export const livestreamApi = {
               dto.totalHearts ?? 0,
               localExisting.totalHearts ?? 0
             ),
+            activeViewers: dto.activeViewers,
             peakViewers: Math.max(
               dto.peakViewers ?? 0,
               localExisting.peakViewers ?? 0
+            ),
+            totalViews: Math.max(
+              dto.totalViews ?? 0,
+              localExisting.totalViews ?? 0
             ),
           }
         : dto;

@@ -3315,7 +3315,11 @@ export function AdminConsoleClient() {
                                     {live.title}
                                   </strong>
                                   <span className="block text-[11px] text-[#64748b]">
-                                    {live.peakViewers.toLocaleString()} peak views ·{" "}
+                                    {st === "LIVE"
+                                      ? `${live.activeViewers.toLocaleString()} watching · `
+                                      : ""}
+                                    {(live.totalViews ?? live.peakViewers).toLocaleString()} total views ·{" "}
+                                    {live.peakViewers.toLocaleString()} peak ·{" "}
                                     {live.totalHearts.toLocaleString()} hearts ·{" "}
                                     {live.durationLabel || "00:00"} ·{" "}
                                     {formatDateTime(

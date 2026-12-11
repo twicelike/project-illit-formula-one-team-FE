@@ -2305,7 +2305,11 @@ export function ProfilePageClient() {
                                             {live.title}
                                           </strong>
                                           <span className="block text-[11px] text-[#64748b]">
-                                            {live.peakViewers.toLocaleString()} views ·{" "}
+                                            {live.status?.toUpperCase() === "LIVE"
+                                              ? `${live.activeViewers.toLocaleString()} watching · `
+                                              : ""}
+                                            {(live.totalViews ?? live.peakViewers).toLocaleString()} views ·{" "}
+                                            Peak {live.peakViewers.toLocaleString()} ·{" "}
                                             {live.totalHearts.toLocaleString()} hearts ·{" "}
                                             {live.durationLabel || "00:00"} ·{" "}
                                             {formatDateTime(
