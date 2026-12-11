@@ -36,14 +36,34 @@ export interface AuthUserSummary {
   avatar?: string | null;
   role: "FAN" | "ARTIST" | "ADMIN" | string;
   verified: boolean;
+  emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export interface AuthResponse {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: string;
-  expiresIn: number;
-  user: AuthUserSummary;
+  accessToken?: string;
+  refreshToken?: string;
+  tokenType?: string;
+  expiresIn?: number;
+  user?: AuthUserSummary;
+  requiresTwoFactor?: boolean;
+  challengeToken?: string;
+  maskedEmail?: string;
+  expiresInSeconds?: number;
+  resendAfterSeconds?: number;
+}
+
+export interface OtpChallengeDto {
+  email?: string;
+  maskedEmail: string;
+  purpose: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  challengeToken?: string;
+}
+
+export interface TwoFactorStatusDto {
+  twoFactorEnabled: boolean;
 }
 
 export interface MemberProfileDto {
@@ -81,6 +101,8 @@ export interface UserProfileDto {
   createdAt?: string;
   memberProfile?: MemberProfileDto | null;
   artistProfile?: ArtistProfileDto | null;
+  emailVerified?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export interface FollowActionDto {
@@ -534,20 +556,30 @@ async function parseApiResponse<T>(res: Response): Promise<T> {
 // ==================== 1. AUTH & USER PROFILE API ====================
 
 export const authApi = {
+  async sendRegisterOtp(email: string): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/register/otp", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+
   async register(input: {
     email: string;
     name: string;
     password: string;
+    otpCode: string;
     avatar?: string;
   }): Promise<AuthResponse> {
     const data = await request<AuthResponse>("/auth/register", {
       method: "POST",
       body: JSON.stringify(input),
     });
-    setStoredTokens({
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken,
-    });
+    if (data.accessToken) {
+      setStoredTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? "",
+      });
+    }
     return data;
   },
 
@@ -559,11 +591,133 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(input),
     });
-    setStoredTokens({
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken,
-    });
+    if (!data.requiresTwoFactor && data.accessToken) {
+      setStoredTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? "",
+      });
+    }
     return data;
+  },
+
+  async verifyLoginOtp(input: {
+    challengeToken: string;
+    otpCode: string;
+  }): Promise<AuthResponse> {
+    const data = await request<AuthResponse>("/auth/login/verify-otp", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (data.accessToken) {
+      setStoredTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? "",
+      });
+    }
+    return data;
+  },
+
+  async resendLoginOtp(challengeToken: string): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/login/resend-otp", {
+      method: "POST",
+      body: JSON.stringify({ challengeToken }),
+    });
+  },
+
+  async forgotPassword(email: string): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/password/forgot", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+
+  async resetPassword(input: {
+    email: string;
+    otpCode: string;
+    newPassword: string;
+  }): Promise<void> {
+    await request<void>("/auth/password/reset", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async sendTwoFactorOtp(enable: boolean): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/2fa/send-otp", {
+      method: "POST",
+      body: JSON.stringify({ enable }),
+    });
+  },
+
+  async confirmTwoFactor(input: {
+    enable: boolean;
+    otpCode: string;
+    currentPassword: string;
+  }): Promise<TwoFactorStatusDto> {
+    return request<TwoFactorStatusDto>("/auth/2fa/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async logoutAllDevices(): Promise<void> {
+    try {
+      await request<void>("/auth/logout-all", {
+        method: "POST",
+        credentials: "include",
+      });
+    } finally {
+      setStoredTokens(null);
+    }
+  },
+
+  async sendChangeEmailOtp(input: {
+    newEmail: string;
+    currentPassword: string;
+  }): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/email/change-otp", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  async confirmChangeEmail(input: {
+    newEmail: string;
+    otpCode: string;
+    currentPassword: string;
+  }): Promise<AuthResponse> {
+    const data = await request<AuthResponse>("/auth/email/confirm", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (data.accessToken) {
+      setStoredTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? "",
+      });
+    }
+    return data;
+  },
+
+  async sendDeactivateAccountOtp(): Promise<OtpChallengeDto> {
+    return request<OtpChallengeDto>("/auth/account/deactivate-otp", {
+      method: "POST",
+    });
+  },
+
+  async deactivateAccount(input: {
+    currentPassword: string;
+    otpCode: string;
+  }): Promise<void> {
+    try {
+      await request<void>("/auth/account/deactivate", {
+        method: "POST",
+        credentials: "include",
+        body: JSON.stringify(input),
+      });
+    } finally {
+      setStoredTokens(null);
+    }
   },
 
   async restoreSession(): Promise<StoredTokens | null> {
@@ -3343,7 +3497,28 @@ export const notificationApi = {
       method: "DELETE",
     });
   },
+
+  async getSettings(): Promise<NotificationSettingsDto> {
+    return request<NotificationSettingsDto>("/notifications/settings");
+  },
+
+  async updateSettings(
+    input: NotificationSettingsDto
+  ): Promise<NotificationSettingsDto> {
+    return request<NotificationSettingsDto>("/notifications/settings", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  },
 };
+
+export interface NotificationSettingsDto {
+  notifySocial: boolean;
+  notifyArtistUpdates: boolean;
+  notifyDm: boolean;
+  notifyShopOrders: boolean;
+  notifyEvents: boolean;
+}
 
 // ==================== 12. DIRECT MESSAGE (ILLITONE DM) API ====================
 

@@ -127,14 +127,24 @@ export function WeverseGlobalMenuDrawer({
                   </button>
                 </div>
 
-                <Link
-                  href="/profile"
-                  onClick={onClose}
-                  className="mt-[10px] flex items-center justify-between rounded-[8px] bg-[#dffafb]/70 px-[10px] py-[8px] text-[12px] font-bold text-[#008b94] no-underline shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:bg-[#dffafb]"
-                >
-                  <span>My Profile &amp; Settings</span>
-                  <span>→</span>
-                </Link>
+                <div className="mt-[10px] grid grid-cols-2 gap-[6px]">
+                  <Link
+                    href="/profile"
+                    onClick={onClose}
+                    className="flex items-center justify-between rounded-[8px] bg-[#dffafb]/70 px-[10px] py-[8px] text-[12px] font-bold text-[#008b94] no-underline shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:bg-[#dffafb]"
+                  >
+                    <span>My Profile</span>
+                    <span>→</span>
+                  </Link>
+                  <Link
+                    href="/settings"
+                    onClick={onClose}
+                    className="flex items-center justify-between rounded-[8px] bg-white px-[10px] py-[8px] text-[12px] font-bold text-black no-underline shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:bg-[#f0f9fa]"
+                  >
+                    <span>Settings</span>
+                    <span>→</span>
+                  </Link>
+                </div>
 
                 <Link
                   href="/notifications"

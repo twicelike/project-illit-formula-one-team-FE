@@ -20,6 +20,7 @@ import {
   notificationApi,
   resolveSlugForFandomName,
   setStoredTokens,
+  type AuthResponse,
   type DmArtistItemDto,
   type DmMessageDto,
   type DmRoomSummaryDto,
@@ -43,6 +44,7 @@ import {
   CookieConsentBar,
   CookieCustomizeModal,
   LoginPromptModal,
+  type CookiePreferences,
 } from "./Overlays";
 import {
   WeverseDmWidget,
@@ -107,11 +109,16 @@ interface WeverseAppContextValue {
   loginWithCredentials: (input: {
     email: string;
     password: string;
+  }) => Promise<AuthResponse>;
+  verifyLoginOtpWithCode: (input: {
+    challengeToken: string;
+    otpCode: string;
   }) => Promise<void>;
   registerWithCredentials: (input: {
     name: string;
     email: string;
     password: string;
+    otpCode: string;
   }) => Promise<void>;
   logoutDemo: () => void;
   addJelly: (amount: number) => void;
@@ -173,6 +180,8 @@ interface WeverseAppContextValue {
 
   openLoginModal: (onSuccess?: () => void) => void;
   openCookieModal: () => void;
+  cookiePreferences: CookiePreferences;
+  updateCookiePreferences: (next: CookiePreferences) => void;
   showToast: (message: string) => void;
 
   notifications: NotificationDto[];
@@ -198,7 +207,14 @@ interface PersistedAppState {
   cart: CartItem[];
   bfDismissed: boolean;
   cookieDismissed: boolean;
+  cookiePreferences: CookiePreferences;
 }
+
+const DEFAULT_COOKIE_PREFERENCES: CookiePreferences = {
+  analytics: true,
+  functional: true,
+  advertising: false,
+};
 
 const DEFAULT_PERSISTED_STATE: PersistedAppState = {
   user: null,
@@ -209,6 +225,7 @@ const DEFAULT_PERSISTED_STATE: PersistedAppState = {
   cart: [],
   bfDismissed: false,
   cookieDismissed: false,
+  cookiePreferences: DEFAULT_COOKIE_PREFERENCES,
 };
 
 let cachedClientState: PersistedAppState | null = null;
@@ -236,6 +253,13 @@ function readClientStore(): PersistedAppState {
       cart: Array.isArray(parsed.cart) ? parsed.cart : [],
       bfDismissed: Boolean(parsed.bfDismissed),
       cookieDismissed: Boolean(parsed.cookieDismissed),
+      cookiePreferences: parsed.cookiePreferences
+        ? {
+            analytics: Boolean(parsed.cookiePreferences.analytics),
+            functional: Boolean(parsed.cookiePreferences.functional),
+            advertising: Boolean(parsed.cookiePreferences.advertising),
+          }
+        : DEFAULT_COOKIE_PREFERENCES,
     };
     return cachedClientState;
   } catch {
@@ -286,6 +310,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     cart,
     bfDismissed,
     cookieDismissed,
+    cookiePreferences,
   } = persisted;
 
   const [backendConnected, setBackendConnected] = useState(false);
@@ -1002,9 +1027,11 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  const loginWithCredentials = useCallback(
-    async (input: { email: string; password: string }) => {
-      const authRes = await authApi.login(input);
+  const completeAuthenticatedSession = useCallback(
+    async (authRes: AuthResponse) => {
+      if (!authRes.user) {
+        throw new Error("Missing authenticated user details.");
+      }
       let membershipTier = "STANDARD";
       let displayName = authRes.user.name;
       let avatar = authRes.user.avatar ?? null;
@@ -1033,9 +1060,37 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
     [finishAuthSuccess]
   );
 
+  const loginWithCredentials = useCallback(
+    async (input: { email: string; password: string }): Promise<AuthResponse> => {
+      const authRes = await authApi.login(input);
+      if (authRes.requiresTwoFactor) {
+        return authRes;
+      }
+      await completeAuthenticatedSession(authRes);
+      return authRes;
+    },
+    [completeAuthenticatedSession]
+  );
+
+  const verifyLoginOtpWithCode = useCallback(
+    async (input: { challengeToken: string; otpCode: string }) => {
+      const authRes = await authApi.verifyLoginOtp(input);
+      await completeAuthenticatedSession(authRes);
+    },
+    [completeAuthenticatedSession]
+  );
+
   const registerWithCredentials = useCallback(
-    async (input: { name: string; email: string; password: string }) => {
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+      otpCode: string;
+    }) => {
       const authRes = await authApi.register(input);
+      if (!authRes.user) {
+        throw new Error("Registration succeeded without user profile.");
+      }
       await finishAuthSuccess({
         id: authRes.user.id,
         nickname: authRes.user.name,
@@ -1554,6 +1609,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         refreshCommunitiesFromBackend,
         loginDemo,
         loginWithCredentials,
+        verifyLoginOtpWithCode,
         registerWithCredentials,
         logoutDemo,
         addJelly,
@@ -1600,6 +1656,14 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         clearCart,
         openLoginModal,
         openCookieModal: () => setShowCookieModal(true),
+        cookiePreferences,
+        updateCookiePreferences: (next: CookiePreferences) => {
+          updateClientStore((prev) => ({
+            ...prev,
+            cookieDismissed: true,
+            cookiePreferences: next,
+          }));
+        },
         showToast,
         notifications,
         unreadNotificationCount,
@@ -1759,20 +1823,46 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
       <CookieConsentBar
         open={!cookieDismissed}
         onRefuse={() =>
-          updateClientStore((prev) => ({ ...prev, cookieDismissed: true }))
+          updateClientStore((prev) => ({
+            ...prev,
+            cookieDismissed: true,
+            cookiePreferences: {
+              analytics: false,
+              functional: false,
+              advertising: false,
+            },
+          }))
         }
         onCustomize={() => setShowCookieModal(true)}
         onAcceptAll={() =>
-          updateClientStore((prev) => ({ ...prev, cookieDismissed: true }))
+          updateClientStore((prev) => ({
+            ...prev,
+            cookieDismissed: true,
+            cookiePreferences: {
+              analytics: true,
+              functional: true,
+              advertising: true,
+            },
+          }))
         }
       />
 
       <CookieCustomizeModal
+        key={
+          showCookieModal
+            ? `open-${cookiePreferences.analytics}-${cookiePreferences.functional}-${cookiePreferences.advertising}`
+            : "closed"
+        }
         open={showCookieModal}
+        preferences={cookiePreferences}
         onClose={() => setShowCookieModal(false)}
-        onSave={() => {
+        onSave={(nextPrefs) => {
           setShowCookieModal(false);
-          updateClientStore((prev) => ({ ...prev, cookieDismissed: true }));
+          updateClientStore((prev) => ({
+            ...prev,
+            cookieDismissed: true,
+            cookiePreferences: nextPrefs,
+          }));
         }}
       />
 
@@ -1784,6 +1874,7 @@ export function WeverseAppProvider({ children }: { children: ReactNode }) {
         }}
         onConfirmLogin={loginDemo}
         onAuthLogin={loginWithCredentials}
+        onAuthVerifyLoginOtp={verifyLoginOtpWithCode}
         onAuthRegister={registerWithCredentials}
       />
 

@@ -152,18 +152,9 @@ export function ProfilePageClient() {
     useState<LivestreamDto | null>(null);
   const [deletingLive, setDeletingLive] = useState(false);
 
-  // Edit Personal Profile Form state
-  const [editName, setEditName] = useState("");
-  const [editAvatar, setEditAvatar] = useState("");
-  const [savingProfile, setSavingProfile] = useState(false);
+  // Avatar Upload state
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Change Password Form state
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [savingPassword, setSavingPassword] = useState(false);
 
   // Edit Artist Profile Form state
   const [artistStageName, setArtistStageName] = useState("");
@@ -232,8 +223,6 @@ export function ProfilePageClient() {
     try {
       const me = await authApi.getMyProfile();
       setProfile(me);
-      setEditName(me.name || "");
-      setEditAvatar(me.avatar || "");
 
       if (me.artistProfile) {
         setArtistStageName(me.artistProfile.stageName || me.name || "");
@@ -606,12 +595,10 @@ export function ProfilePageClient() {
     setUploadingAvatar(true);
     try {
       const uploaded = await postApi.uploadMedia(file, "avatars");
-      setEditAvatar(uploaded.mediaUrl);
       if (isArtistRole) {
         setArtistAvatar(uploaded.mediaUrl);
       }
       const fallbackName =
-        editName.trim() ||
         profile?.name ||
         user?.nickname ||
         "IllitOne Member";
@@ -624,7 +611,7 @@ export function ProfilePageClient() {
         await refreshCommunitiesFromBackend();
         showToast("Avatar updated!");
       } catch {
-        showToast("Avatar uploaded! Click Save Profile Changes to apply.");
+        showToast("Avatar uploaded! Open Settings to update your profile.");
       }
     } catch (err) {
       showToast(
@@ -635,64 +622,6 @@ export function ProfilePageClient() {
     } finally {
       setUploadingAvatar(false);
       if (avatarInputRef.current) avatarInputRef.current.value = "";
-    }
-  };
-
-  const handleSavePersonalProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = editName.trim();
-    if (trimmedName.length < 2) {
-      showToast("Nickname must be at least 2 characters.");
-      return;
-    }
-    setSavingProfile(true);
-    try {
-      const updated = await authApi.updateMyProfile({
-        name: trimmedName,
-        avatar: editAvatar.trim() || null,
-      });
-      setProfile(updated);
-      showToast("Personal profile updated successfully!");
-      await refreshCommunitiesFromBackend();
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Could not update profile"
-      );
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentPassword) {
-      showToast("Please enter your current password.");
-      return;
-    }
-    if (newPassword.length < 8) {
-      showToast("New password must be at least 8 characters.");
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      showToast("New passwords do not match.");
-      return;
-    }
-    setSavingPassword(true);
-    try {
-      await authApi.changeMyPassword({
-        currentPassword,
-        newPassword,
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmNewPassword("");
-      showToast("Password updated successfully!");
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Failed to update password"
-      );
-    } finally {
-      setSavingPassword(false);
     }
   };
 
@@ -718,9 +647,6 @@ export function ProfilePageClient() {
             }
           : prev
       );
-      if (updatedArtist.avatar) {
-        setEditAvatar(updatedArtist.avatar);
-      }
       await refreshCommunitiesFromBackend();
       showToast("Official Artist Profile updated!");
     } catch (err) {
@@ -1487,6 +1413,12 @@ export function ProfilePageClient() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-[8px]">
+                    <Link
+                      href="/settings"
+                      className="flex h-[36px] items-center rounded-full bg-[#00cbd5] px-[16px] text-[12px] font-extrabold text-white no-underline hover:bg-[#00b8c1]"
+                    >
+                      Account Settings →
+                    </Link>
                     <button
                       type="button"
                       disabled={uploadingAvatar}
@@ -2521,139 +2453,80 @@ export function ProfilePageClient() {
                   )}
                 </div>
 
-                {/* RIGHT COLUMN: Edit Personal Profile & Change Password Forms */}
+                {/* RIGHT COLUMN: Account & Security Overview */}
                 <div className="space-y-[16px]">
-                  {/* Form 1: Edit Personal Profile */}
                   <section className="rounded-[16px] border border-black/[0.06] bg-white p-[20px] shadow-sm">
-                    <h2 className="m-0 text-[16px] font-extrabold text-black">
-                      Edit Personal Profile
-                    </h2>
-                    <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
-                      Update your display name and profile picture
-                    </span>
-
-                    <form
-                      onSubmit={(e) => void handleSavePersonalProfile(e)}
-                      className="mt-[14px] space-y-[12px]"
-                    >
+                    <div className="flex items-start justify-between gap-[10px]">
                       <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Nickname / Display Name
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          placeholder="Enter display name"
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
+                        <h2 className="m-0 text-[16px] font-extrabold text-black">
+                          Account &amp; Security Settings
+                        </h2>
+                        <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
+                          Edit profile, password, Email OTP 2FA, notifications &amp; privacy
+                        </span>
                       </div>
-
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Avatar Image URL
-                        </label>
-                        <input
-                          type="text"
-                          value={editAvatar}
-                          onChange={(e) => setEditAvatar(e.target.value)}
-                          placeholder="/sites/weverse/artists/kep1er-logo.webp"
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Account Email
-                        </label>
-                        <input
-                          type="email"
-                          readOnly
-                          value={displayEmail}
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#ebedf2] bg-[#f2f4f8] px-[12px] text-[14px] text-[#666666] outline-none"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={savingProfile}
-                        className="h-[42px] w-full rounded-[10px] bg-[#00cbd5] text-[13px] font-extrabold text-white transition-colors hover:bg-[#00b8c1] disabled:opacity-60"
+                      <span
+                        className={`shrink-0 rounded-full px-[10px] py-[4px] text-[11px] font-extrabold ${
+                          profile?.twoFactorEnabled
+                            ? "bg-[#e0fbfd] text-[#008b94]"
+                            : "bg-[#f1f5f9] text-[#64748b]"
+                        }`}
                       >
-                        {savingProfile
-                          ? "Saving Changes..."
-                          : "Save Profile Changes"}
-                      </button>
-                    </form>
-                  </section>
+                        {profile?.twoFactorEnabled ? "2FA On" : "2FA Off"}
+                      </span>
+                    </div>
 
-                  {/* Form 2: Change Password */}
-                  <section className="rounded-[16px] border border-black/[0.06] bg-white p-[20px] shadow-sm">
-                    <h2 className="m-0 text-[16px] font-extrabold text-black">
-                      Change Password
-                    </h2>
-                    <span className="mt-[2px] block text-[11px] font-semibold text-[#666666]">
-                      Keep your account secure by updating your password
-                    </span>
-
-                    <form
-                      onSubmit={(e) => void handleChangePassword(e)}
-                      className="mt-[14px] space-y-[12px]"
-                    >
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Current Password
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
-                          placeholder="Enter current password"
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
+                    <div className="mt-[14px] rounded-[12px] bg-[#f8fafc] p-[12px]">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                        Account Email
                       </div>
-
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          New Password
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="At least 8 characters"
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
+                      <div className="mt-[4px] flex items-center justify-between gap-[8px]">
+                        <span className="truncate text-[13px] font-bold text-[#111827]">
+                          {displayEmail || "—"}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-[#e0fbfd] px-[8px] py-[2px] text-[10px] font-extrabold text-[#008b94]">
+                          {profile?.emailVerified === false ? "Unverified" : "Verified"}
+                        </span>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="block text-[12px] font-bold text-[#484848]">
-                          Confirm New Password
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          value={confirmNewPassword}
-                          onChange={(e) =>
-                            setConfirmNewPassword(e.target.value)
-                          }
-                          placeholder="Re-enter new password"
-                          className="mt-[5px] h-[40px] w-full rounded-[10px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={savingPassword}
-                        className="h-[42px] w-full rounded-[10px] bg-[#141418] text-[13px] font-extrabold text-white transition-colors hover:bg-[#2a2a30] disabled:opacity-60"
+                    <div className="mt-[14px] space-y-[8px]">
+                      <Link
+                        href="/settings?tab=account"
+                        className="flex items-center justify-between rounded-[10px] border border-black/[0.06] bg-[#fafbfd] px-[12px] py-[10px] text-[13px] font-bold text-[#111827] no-underline hover:bg-[#edfcfd] hover:text-[#008b94]"
                       >
-                        {savingPassword
-                          ? "Updating Password..."
-                          : "Update Password"}
-                      </button>
-                    </form>
+                        <span>Edit Profile &amp; Email</span>
+                        <span>→</span>
+                      </Link>
+                      <Link
+                        href="/settings?tab=security"
+                        className="flex items-center justify-between rounded-[10px] border border-black/[0.06] bg-[#fafbfd] px-[12px] py-[10px] text-[13px] font-bold text-[#111827] no-underline hover:bg-[#edfcfd] hover:text-[#008b94]"
+                      >
+                        <span>Password, 2FA &amp; Sessions</span>
+                        <span>→</span>
+                      </Link>
+                      <Link
+                        href="/settings?tab=notifications"
+                        className="flex items-center justify-between rounded-[10px] border border-black/[0.06] bg-[#fafbfd] px-[12px] py-[10px] text-[13px] font-bold text-[#111827] no-underline hover:bg-[#edfcfd] hover:text-[#008b94]"
+                      >
+                        <span>Notification Preferences</span>
+                        <span>→</span>
+                      </Link>
+                      <Link
+                        href="/settings?tab=communities"
+                        className="flex items-center justify-between rounded-[10px] border border-black/[0.06] bg-[#fafbfd] px-[12px] py-[10px] text-[13px] font-bold text-[#111827] no-underline hover:bg-[#edfcfd] hover:text-[#008b94]"
+                      >
+                        <span>Communities &amp; Nicknames</span>
+                        <span>→</span>
+                      </Link>
+                      <Link
+                        href="/settings?tab=privacy"
+                        className="flex items-center justify-between rounded-[10px] border border-black/[0.06] bg-[#fafbfd] px-[12px] py-[10px] text-[13px] font-bold text-[#111827] no-underline hover:bg-[#edfcfd] hover:text-[#008b94]"
+                      >
+                        <span>Privacy &amp; Cookie Settings</span>
+                        <span>→</span>
+                      </Link>
+                    </div>
                   </section>
                 </div>
               </div>

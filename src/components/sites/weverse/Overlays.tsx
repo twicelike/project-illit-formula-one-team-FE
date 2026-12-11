@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { authApi, type AuthResponse } from "@/lib/api";
 import { BLACK_FRIDAY_POPUP, COOKIE_CATEGORIES } from "./data";
 import {
   DEV_TEST_ACCOUNTS,
@@ -134,23 +135,33 @@ export function CookieConsentBar({
   );
 }
 
+export interface CookiePreferences {
+  analytics: boolean;
+  functional: boolean;
+  advertising: boolean;
+}
+
 interface CookieCustomizeModalProps {
   open: boolean;
+  preferences?: CookiePreferences;
   onClose: () => void;
-  onSave: () => void;
+  onSave: (preferences: CookiePreferences) => void;
 }
 
 export function CookieCustomizeModal({
   open,
+  preferences,
   onClose,
   onSave,
 }: CookieCustomizeModalProps) {
   const [expandedKey, setExpandedKey] = useState<string | null>("essential");
-  const [consents, setConsents] = useState<Record<string, boolean>>({
-    analytics: false,
-    functional: false,
-    advertising: false,
-  });
+  const [consents, setConsents] = useState<CookiePreferences>(
+    preferences ?? {
+      analytics: true,
+      functional: true,
+      advertising: false,
+    }
+  );
 
   if (!open) return null;
 
@@ -167,12 +178,13 @@ export function CookieCustomizeModal({
   };
 
   const handleDisagreeAll = () => {
-    setConsents({
+    const next: CookiePreferences = {
       analytics: false,
       functional: false,
       advertising: false,
-    });
-    onSave();
+    };
+    setConsents(next);
+    onSave(next);
   };
 
   return (
@@ -206,7 +218,11 @@ export function CookieCustomizeModal({
         <div className="mt-[8px] max-h-[300px] overflow-y-auto">
           {COOKIE_CATEGORIES.map((category) => {
             const isOpen = expandedKey === category.key;
-            const checked = category.required || Boolean(consents[category.key]);
+            const checked =
+              category.required ||
+              Boolean(
+                consents[category.key as keyof CookiePreferences]
+              );
             return (
               <div key={category.key} className="py-[10px]">
                 <div className="flex items-center justify-between gap-[12px]">
@@ -235,12 +251,13 @@ export function CookieCustomizeModal({
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() =>
+                        onChange={() => {
+                          const key = category.key as keyof CookiePreferences;
                           setConsents((prev) => ({
                             ...prev,
-                            [category.key]: !prev[category.key],
-                          }))
-                        }
+                            [key]: !prev[key],
+                          }));
+                        }}
                         aria-label={category.title}
                         className="h-[18px] w-[18px] rounded-[3px] border border-[#cccccc] accent-[#08ccca]"
                       />
@@ -299,7 +316,7 @@ export function CookieCustomizeModal({
           </button>
           <button
             type="button"
-            onClick={onSave}
+            onClick={() => onSave(consents)}
             className="h-[46px] rounded-[8px] bg-white text-[15px] font-bold text-[#08ccca] transition-colors hover:bg-[#f0fcfc]"
           >
             Save
@@ -322,64 +339,121 @@ interface LoginPromptModalProps {
   open: boolean;
   onClose: () => void;
   onConfirmLogin: (nickname?: string) => void;
-  onAuthLogin?: (input: { email: string; password: string }) => Promise<void>;
+  onAuthLogin?: (input: {
+    email: string;
+    password: string;
+  }) => Promise<AuthResponse>;
+  onAuthVerifyLoginOtp?: (input: {
+    challengeToken: string;
+    otpCode: string;
+  }) => Promise<void>;
   onAuthRegister?: (input: {
     name: string;
     email: string;
     password: string;
+    otpCode: string;
   }) => Promise<void>;
 }
+
+type AuthModalView = "login" | "login-2fa" | "register" | "forgot";
 
 export function LoginPromptModal({
   open,
   onClose,
   onConfirmLogin,
   onAuthLogin,
+  onAuthVerifyLoginOtp,
   onAuthRegister,
 }: LoginPromptModalProps) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<AuthModalView>("login");
+  const [registerStep, setRegisterStep] = useState<"details" | "otp">("details");
+  const [forgotStep, setForgotStep] = useState<"email" | "reset">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, resendCooldown]);
 
   if (!open) return null;
 
-  const switchMode = (nextMode: "login" | "register") => {
-    setMode(nextMode);
+  const demoLoginEnabled = isDevQuickLoginEnabled();
+
+  const handleCloseModal = () => {
+    if (submitting || resendingOtp) return;
     setErrorMessage(null);
+    setInfoMessage(null);
+    setOtpCode("");
+    setChallengeToken(null);
+    setResendCooldown(0);
+    setRegisterStep("details");
+    setForgotStep("email");
+    if (mode === "login-2fa") {
+      setMode("login");
+    }
+    onClose();
   };
 
-  const demoLoginEnabled = isDevQuickLoginEnabled();
+  const switchMode = (nextMode: "login" | "register" | "forgot") => {
+    setMode(nextMode);
+    setRegisterStep("details");
+    setForgotStep("email");
+    setOtpCode("");
+    setChallengeToken(null);
+    setMaskedEmail("");
+    setResendCooldown(0);
+    setErrorMessage(null);
+    setInfoMessage(null);
+  };
 
   const fillQuickAccount = (presetEmail: string) => {
     if (!demoLoginEnabled) return;
     const demoPass = getDevQuickLoginPassword();
-    setMode("login");
+    switchMode("login");
     setEmail(presetEmail);
     setPassword(demoPass);
-    setErrorMessage(null);
   };
 
   const quickLoginAs = async (preset: DevTestAccountPreset) => {
     if (!demoLoginEnabled) return;
     const demoPass = getDevQuickLoginPassword();
-    setMode("login");
+    switchMode("login");
     setEmail(preset.email);
     setPassword(demoPass);
-    setErrorMessage(null);
 
     if (onAuthLogin) {
       setSubmitting(true);
       try {
-        await onAuthLogin({
+        const res = await onAuthLogin({
           email: preset.email,
           password: demoPass,
         });
         setPassword("");
+        if (res?.requiresTwoFactor && res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setMaskedEmail(res.maskedEmail || preset.email);
+          setResendCooldown(res.resendAfterSeconds ?? 60);
+          setOtpCode("");
+          setMode("login-2fa");
+          setInfoMessage(
+            `Enter the 6-digit code sent to ${res.maskedEmail || preset.email}.`
+          );
+        }
       } catch (err) {
         setErrorMessage(
           err instanceof Error
@@ -395,9 +469,85 @@ export function LoginPromptModal({
     onConfirmLogin(preset.label);
   };
 
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || resendingOtp) return;
+    setErrorMessage(null);
+    setInfoMessage(null);
+    setResendingOtp(true);
+    try {
+      if (mode === "register") {
+        const challenge = await authApi.sendRegisterOtp(email.trim());
+        setMaskedEmail(challenge.maskedEmail || email.trim());
+        setResendCooldown(challenge.resendAfterSeconds || 60);
+        setInfoMessage(
+          `A new 6-digit code was sent to ${challenge.maskedEmail || email.trim()}.`
+        );
+      } else if (mode === "forgot") {
+        const challenge = await authApi.forgotPassword(email.trim());
+        setMaskedEmail(challenge.maskedEmail || email.trim());
+        setResendCooldown(challenge.resendAfterSeconds || 60);
+        setInfoMessage(
+          `If ${challenge.maskedEmail || email.trim()} is registered, a new code was sent.`
+        );
+      } else if (mode === "login-2fa" && challengeToken) {
+        const challenge = await authApi.resendLoginOtp(challengeToken);
+        if (challenge.challengeToken) {
+          setChallengeToken(challenge.challengeToken);
+        }
+        setMaskedEmail(challenge.maskedEmail || maskedEmail);
+        setResendCooldown(challenge.resendAfterSeconds || 60);
+        setInfoMessage(
+          `A new 6-digit login code was sent to ${challenge.maskedEmail || maskedEmail}.`
+        );
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to resend OTP code."
+      );
+    } finally {
+      setResendingOtp(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setInfoMessage(null);
+
+    if (mode === "login-2fa") {
+      if (!challengeToken) {
+        setErrorMessage("Verification session expired. Please sign in again.");
+        setMode("login");
+        return;
+      }
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        setErrorMessage("Please enter the 6-digit verification code.");
+        return;
+      }
+      if (!onAuthVerifyLoginOtp) {
+        setErrorMessage("Two-factor verification handler is unavailable.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await onAuthVerifyLoginOtp({
+          challengeToken,
+          otpCode: otpCode.trim(),
+        });
+        setPassword("");
+        setOtpCode("");
+        setChallengeToken(null);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "Verification failed. Please check the code and try again."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
@@ -420,6 +570,34 @@ export function LoginPromptModal({
         return;
       }
 
+      if (registerStep === "details") {
+        setSubmitting(true);
+        try {
+          const challenge = await authApi.sendRegisterOtp(trimmedEmail);
+          setMaskedEmail(challenge.maskedEmail || trimmedEmail);
+          setResendCooldown(challenge.resendAfterSeconds || 60);
+          setOtpCode("");
+          setRegisterStep("otp");
+          setInfoMessage(
+            `We sent a 6-digit verification code to ${challenge.maskedEmail || trimmedEmail}.`
+          );
+        } catch (err) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : "Could not send verification code. Please try again."
+          );
+        } finally {
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        setErrorMessage("Please enter the 6-digit OTP sent to your email.");
+        return;
+      }
+
       if (onAuthRegister) {
         setSubmitting(true);
         try {
@@ -427,14 +605,17 @@ export function LoginPromptModal({
             name: trimmedName,
             email: trimmedEmail,
             password,
+            otpCode: otpCode.trim(),
           });
           setPassword("");
           setConfirmPassword("");
+          setOtpCode("");
+          setRegisterStep("details");
         } catch (err) {
           setErrorMessage(
             err instanceof Error
               ? err.message
-              : "Registration failed. Please try again."
+              : "Registration failed. Please check your OTP code and try again."
           );
         } finally {
           setSubmitting(false);
@@ -446,6 +627,73 @@ export function LoginPromptModal({
       return;
     }
 
+    if (mode === "forgot") {
+      if (forgotStep === "email") {
+        setSubmitting(true);
+        try {
+          const challenge = await authApi.forgotPassword(trimmedEmail);
+          setMaskedEmail(challenge.maskedEmail || trimmedEmail);
+          setResendCooldown(challenge.resendAfterSeconds || 60);
+          setOtpCode("");
+          setPassword("");
+          setConfirmPassword("");
+          setForgotStep("reset");
+          setInfoMessage(
+            `If ${challenge.maskedEmail || trimmedEmail} is registered, a 6-digit reset code was sent.`
+          );
+        } catch (err) {
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : "Could not start password reset. Please try again."
+          );
+        } finally {
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        setErrorMessage("Please enter the 6-digit verification code.");
+        return;
+      }
+      if (password.length < 8) {
+        setErrorMessage("New password must be at least 8 characters.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage("Passwords do not match.");
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        await authApi.resetPassword({
+          email: trimmedEmail,
+          otpCode: otpCode.trim(),
+          newPassword: password,
+        });
+        setMode("login");
+        setForgotStep("email");
+        setPassword("");
+        setConfirmPassword("");
+        setOtpCode("");
+        setResendCooldown(0);
+        setInfoMessage(
+          "Password updated successfully. Please sign in with your new password."
+        );
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "Password reset failed. Please verify your OTP code."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!password) {
       setErrorMessage("Please enter your password.");
       return;
@@ -454,11 +702,21 @@ export function LoginPromptModal({
     if (onAuthLogin) {
       setSubmitting(true);
       try {
-        await onAuthLogin({
+        const res = await onAuthLogin({
           email: trimmedEmail,
           password,
         });
         setPassword("");
+        if (res?.requiresTwoFactor && res.challengeToken) {
+          setChallengeToken(res.challengeToken);
+          setMaskedEmail(res.maskedEmail || trimmedEmail);
+          setResendCooldown(res.resendAfterSeconds ?? 60);
+          setOtpCode("");
+          setMode("login-2fa");
+          setInfoMessage(
+            `Enter the 6-digit verification code sent to ${res.maskedEmail || trimmedEmail}.`
+          );
+        }
       } catch (err) {
         setErrorMessage(
           err instanceof Error
@@ -474,13 +732,63 @@ export function LoginPromptModal({
     onConfirmLogin(trimmedEmail.split("@")[0] || "IllitOne Fan");
   };
 
+  const titleText =
+    mode === "login"
+      ? "IllitOne Account Sign In"
+      : mode === "login-2fa"
+        ? "Two-Factor Verification"
+        : mode === "forgot"
+          ? "Reset Your Password"
+          : registerStep === "otp"
+            ? "Verify Your Email"
+            : "Create Your IllitOne Account";
+
+  const subtitleText =
+    mode === "login"
+      ? "Sign in with your IllitOne account to join communities, publish posts, comment, and send fan letters."
+      : mode === "login-2fa"
+        ? "Enter the 6-digit verification code sent to your email to finish signing in."
+        : mode === "forgot"
+          ? forgotStep === "email"
+            ? "Enter your account email and we will send you a 6-digit verification code."
+            : "Enter the 6-digit code from your email and choose a new password."
+          : registerStep === "otp"
+            ? "Enter the 6-digit code sent to your email address to activate your account."
+            : "Register a new account to join artist communities and interact with idols.";
+
+  const submitLabel = submitting
+    ? mode === "login"
+      ? "Signing in..."
+      : mode === "login-2fa"
+        ? "Verifying..."
+        : mode === "forgot"
+          ? forgotStep === "email"
+            ? "Sending code..."
+            : "Resetting password..."
+          : registerStep === "details"
+            ? "Sending verification code..."
+            : "Verifying & creating account..."
+    : mode === "login"
+      ? "Sign In to IllitOne"
+      : mode === "login-2fa"
+        ? "Verify & Sign In"
+        : mode === "forgot"
+          ? forgotStep === "email"
+            ? "Send Reset Code"
+            : "Reset Password"
+          : registerStep === "details"
+            ? "Send Verification Code"
+            : "Verify & Create Account";
+
+  const showTopTabs = mode === "login" || mode === "register";
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Log in to IllitOne"
       className="fixed inset-0 z-[160] flex items-center justify-center bg-black/50 px-[16px] py-[20px]"
-      onClick={() => !submitting && onClose()}
+      onClick={handleCloseModal}
     >
       <div
         className="relative max-h-[92vh] w-full max-w-[430px] overflow-y-auto rounded-[18px] bg-white p-[28px] text-center shadow-[0_16px_48px_rgba(0,0,0,0.22)]"
@@ -488,8 +796,8 @@ export function LoginPromptModal({
       >
         <button
           type="button"
-          onClick={onClose}
-          disabled={submitting}
+          onClick={handleCloseModal}
+          disabled={submitting || resendingOtp}
           aria-label="Close login dialog"
           className="absolute right-[14px] top-[14px] flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#666666] hover:bg-black/[0.04]"
         >
@@ -500,41 +808,48 @@ export function LoginPromptModal({
           <WeverseWordmarkIcon className="h-[22px] w-[104px]" />
         </div>
         <h2 className="m-0 text-[18px] font-bold leading-[24px] text-black">
-          {mode === "login"
-            ? "IllitOne Account Sign In"
-            : "Create Your IllitOne Account"}
+          {titleText}
         </h2>
         <p className="mb-0 mt-[6px] text-[13px] leading-[19px] text-[#666666]">
-          {mode === "login"
-            ? "Sign in with your IllitOne account to join communities, publish posts, comment, and send fan letters."
-            : "Register a new account to join artist communities and interact with idols."}
+          {subtitleText}
         </p>
 
         {/* Login / Register Mode Switcher */}
-        <div className="mt-[16px] grid grid-cols-2 rounded-[10px] bg-[#f2f4f8] p-[4px]">
-          <button
-            type="button"
-            onClick={() => switchMode("login")}
-            className={`h-[34px] rounded-[7px] text-[13px] font-bold transition-colors ${
-              mode === "login"
-                ? "bg-white text-black shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
-                : "bg-transparent text-[#666666] hover:text-black"
-            }`}
+        {showTopTabs && (
+          <div className="mt-[16px] grid grid-cols-2 rounded-[10px] bg-[#f2f4f8] p-[4px]">
+            <button
+              type="button"
+              onClick={() => switchMode("login")}
+              className={`h-[34px] rounded-[7px] text-[13px] font-bold transition-colors ${
+                mode === "login"
+                  ? "bg-white text-black shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
+                  : "bg-transparent text-[#666666] hover:text-black"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("register")}
+              className={`h-[34px] rounded-[7px] text-[13px] font-bold transition-colors ${
+                mode === "register"
+                  ? "bg-white text-black shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
+                  : "bg-transparent text-[#666666] hover:text-black"
+              }`}
+            >
+              Sign Up
+            </button>
+          </div>
+        )}
+
+        {infoMessage && (
+          <div
+            role="status"
+            className="mt-[14px] rounded-[10px] border border-[#00cbd5]/35 bg-[#edfcfd] px-[12px] py-[9px] text-left text-[12px] font-medium leading-[17px] text-[#0b6e75]"
           >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode("register")}
-            className={`h-[34px] rounded-[7px] text-[13px] font-bold transition-colors ${
-              mode === "register"
-                ? "bg-white text-black shadow-[0_1px_4px_rgba(0,0,0,0.08)]"
-                : "bg-transparent text-[#666666] hover:text-black"
-            }`}
-          >
-            Sign Up
-          </button>
-        </div>
+            {infoMessage}
+          </div>
+        )}
 
         {errorMessage && (
           <div
@@ -546,102 +861,376 @@ export function LoginPromptModal({
         )}
 
         <form onSubmit={handleSubmit} className="mt-[16px] space-y-[12px] text-left">
-          {mode === "register" && (
-            <div>
-              <label
-                htmlFor="weverse-auth-name"
-                className="block text-[12px] font-semibold text-[#484848]"
-              >
-                Nickname
-              </label>
-              <input
-                id="weverse-auth-name"
-                name="name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Enter your fan nickname (e.g. GLLIT_Vn)"
-                className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-              />
-            </div>
+          {mode === "register" && registerStep === "details" && (
+            <>
+              <div>
+                <label
+                  htmlFor="weverse-auth-name"
+                  className="block text-[12px] font-semibold text-[#484848]"
+                >
+                  Nickname
+                </label>
+                <input
+                  id="weverse-auth-name"
+                  name="name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter your fan nickname (e.g. GLLIT_Vn)"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="weverse-auth-email"
+                  className="block text-[12px] font-semibold text-[#484848]"
+                >
+                  Email
+                </label>
+                <input
+                  id="weverse-auth-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="weverse-auth-password"
+                    className="block text-[12px] font-semibold text-[#484848]"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <input
+                  id="weverse-auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="weverse-auth-confirm-password"
+                  className="block text-[12px] font-semibold text-[#484848]"
+                >
+                  Confirm Password
+                </label>
+                <input
+                  id="weverse-auth-confirm-password"
+                  name="confirmPassword"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+            </>
           )}
 
-          <div>
-            <label
-              htmlFor="weverse-auth-email"
-              className="block text-[12px] font-semibold text-[#484848]"
-            >
-              Email
-            </label>
-            <input
-              id="weverse-auth-email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="your@email.com"
-              className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-            />
-          </div>
+          {mode === "register" && registerStep === "otp" && (
+            <>
+              <div className="rounded-[10px] border border-black/[0.06] bg-[#f8fafc] px-[12px] py-[10px] text-[12px] text-[#475569]">
+                Verifying email:{" "}
+                <strong className="text-[#0f172a]">
+                  {maskedEmail || email.trim()}
+                </strong>
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="weverse-auth-register-otp"
+                    className="block text-[12px] font-semibold text-[#484848]"
+                  >
+                    6-Digit Verification Code
+                  </label>
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || resendingOtp}
+                    onClick={() => void handleResendOtp()}
+                    className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline disabled:text-[#94a3b8] disabled:no-underline"
+                  >
+                    {resendingOtp
+                      ? "Sending..."
+                      : resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : "Resend code"}
+                  </button>
+                </div>
+                <input
+                  id="weverse-auth-register-otp"
+                  name="otpCode"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={otpCode}
+                  onChange={(e) =>
+                    setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="000000"
+                  className="mt-[5px] h-[46px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-center font-mono text-[20px] font-bold tracking-[0.35em] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+            </>
+          )}
 
-          <div>
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="weverse-auth-password"
-                className="block text-[12px] font-semibold text-[#484848]"
-              >
-                Password
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline"
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-            <input
-              id="weverse-auth-password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              required
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                mode === "register"
-                  ? "At least 8 characters"
-                  : "Enter your password"
-              }
-              className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-            />
-          </div>
+          {mode === "login-2fa" && (
+            <>
+              <div className="rounded-[10px] border border-black/[0.06] bg-[#f8fafc] px-[12px] py-[10px] text-[12px] text-[#475569]">
+                Code sent to{" "}
+                <strong className="text-[#0f172a]">
+                  {maskedEmail || email.trim()}
+                </strong>
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="weverse-auth-2fa-otp"
+                    className="block text-[12px] font-semibold text-[#484848]"
+                  >
+                    6-Digit Verification Code
+                  </label>
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || resendingOtp}
+                    onClick={() => void handleResendOtp()}
+                    className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline disabled:text-[#94a3b8] disabled:no-underline"
+                  >
+                    {resendingOtp
+                      ? "Sending..."
+                      : resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : "Resend code"}
+                  </button>
+                </div>
+                <input
+                  id="weverse-auth-2fa-otp"
+                  name="otpCode"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={otpCode}
+                  onChange={(e) =>
+                    setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="000000"
+                  className="mt-[5px] h-[46px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-center font-mono text-[20px] font-bold tracking-[0.35em] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+            </>
+          )}
 
-          {mode === "register" && (
-            <div>
-              <label
-                htmlFor="weverse-auth-confirm-password"
-                className="block text-[12px] font-semibold text-[#484848]"
-              >
-                Confirm Password
-              </label>
-              <input
-                id="weverse-auth-confirm-password"
-                name="confirmPassword"
-                type={showPassword ? "text" : "password"}
-                required
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your password"
-                className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
-              />
-            </div>
+          {mode === "forgot" && (
+            <>
+              <div>
+                <label
+                  htmlFor="weverse-auth-forgot-email"
+                  className="block text-[12px] font-semibold text-[#484848]"
+                >
+                  Account Email
+                </label>
+                <input
+                  id="weverse-auth-forgot-email"
+                  name="email"
+                  type="email"
+                  required
+                  readOnly={forgotStep === "reset"}
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  className={`mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] px-[12px] text-[14px] outline-none ${
+                    forgotStep === "reset"
+                      ? "bg-[#eef1f6] text-[#555555]"
+                      : "bg-[#f7f8fa] text-black focus:border-[#00cbd5] focus:bg-white"
+                  }`}
+                />
+              </div>
+
+              {forgotStep === "reset" && (
+                <>
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="weverse-auth-forgot-otp"
+                        className="block text-[12px] font-semibold text-[#484848]"
+                      >
+                        6-Digit Reset Code
+                      </label>
+                      <button
+                        type="button"
+                        disabled={resendCooldown > 0 || resendingOtp}
+                        onClick={() => void handleResendOtp()}
+                        className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline disabled:text-[#94a3b8] disabled:no-underline"
+                      >
+                        {resendingOtp
+                          ? "Sending..."
+                          : resendCooldown > 0
+                            ? `Resend in ${resendCooldown}s`
+                            : "Resend code"}
+                      </button>
+                    </div>
+                    <input
+                      id="weverse-auth-forgot-otp"
+                      name="otpCode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      value={otpCode}
+                      onChange={(e) =>
+                        setOtpCode(
+                          e.target.value.replace(/\D/g, "").slice(0, 6)
+                        )
+                      }
+                      placeholder="000000"
+                      className="mt-[5px] h-[46px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-center font-mono text-[20px] font-bold tracking-[0.35em] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="weverse-auth-new-password"
+                        className="block text-[12px] font-semibold text-[#484848]"
+                      >
+                        New Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline"
+                      >
+                        {showPassword ? "Hide" : "Show"}
+                      </button>
+                    </div>
+                    <input
+                      id="weverse-auth-new-password"
+                      name="newPassword"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="At least 8 characters"
+                      className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="weverse-auth-confirm-new-password"
+                      className="block text-[12px] font-semibold text-[#484848]"
+                    >
+                      Confirm New Password
+                    </label>
+                    <input
+                      id="weverse-auth-confirm-new-password"
+                      name="confirmNewPassword"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter new password"
+                      className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {mode === "login" && (
+            <>
+              <div>
+                <label
+                  htmlFor="weverse-auth-email"
+                  className="block text-[12px] font-semibold text-[#484848]"
+                >
+                  Email
+                </label>
+                <input
+                  id="weverse-auth-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="your@email.com"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="weverse-auth-password"
+                    className="block text-[12px] font-semibold text-[#484848]"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline"
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <input
+                  id="weverse-auth-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="mt-[5px] h-[42px] w-full rounded-[8px] border border-[#dcdee4] bg-[#f7f8fa] px-[12px] text-[14px] text-black outline-none focus:border-[#00cbd5] focus:bg-white"
+                />
+                <div className="mt-[6px] flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => switchMode("forgot")}
+                    className="bg-transparent p-0 text-[11px] font-semibold text-[#00b8c1] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
           {mode === "login" && demoLoginEnabled && (
@@ -719,18 +1308,40 @@ export function LoginPromptModal({
               disabled={submitting}
               className="flex h-[44px] w-full items-center justify-center rounded-[8px] bg-[#00cbd5] text-[14px] font-bold text-white transition-colors hover:bg-[#00b8c1] disabled:opacity-60"
             >
-              {submitting
-                ? mode === "login"
-                  ? "Signing in..."
-                  : "Creating account..."
-                : mode === "login"
-                  ? "Sign In to IllitOne"
-                  : "Create Account"}
+              {submitLabel}
             </button>
+
+            {mode === "register" && registerStep === "otp" && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setRegisterStep("details");
+                  setOtpCode("");
+                  setErrorMessage(null);
+                  setInfoMessage(null);
+                }}
+                className="h-[40px] w-full rounded-[8px] border border-[#ebedf2] bg-white text-[14px] font-medium text-[#484848] hover:bg-[#f7f8fa]"
+              >
+                Edit Details
+              </button>
+            )}
+
+            {(mode === "login-2fa" || mode === "forgot") && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => switchMode("login")}
+                className="h-[40px] w-full rounded-[8px] border border-[#ebedf2] bg-white text-[14px] font-medium text-[#484848] hover:bg-[#f7f8fa]"
+              >
+                Back to Sign In
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={onClose}
-              disabled={submitting}
+              onClick={handleCloseModal}
+              disabled={submitting || resendingOtp}
               className="h-[40px] w-full rounded-[8px] border border-[#ebedf2] bg-white text-[14px] font-medium text-[#484848] hover:bg-[#f7f8fa]"
             >
               Cancel
